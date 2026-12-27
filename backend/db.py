@@ -1,11 +1,11 @@
-import csv, json, sqlite3, time
+import re, csv, json, sqlite3, time
 from contextlib import contextmanager
 from pathlib import Path
 
 BASE=Path('.local')
 BASE.mkdir(exist_ok=True,mode=0o700)
 FILE=BASE/'linklens.sqlite'
-CATEGORIES='AI Tools|Developer Tools|Websites|Android Applications|iOS Applications|Games|Productivity|Design|Education|Student Resources|Open Source|GitHub Repositories|Browser Extensions|Business Tools|Entertainment|Other'.split('|')
+CATEGORIES='Applications|AI Tools|Developer Tools|Websites|Android Applications|iOS Applications|Games|Productivity|Design|Education|Student Resources|Open Source|GitHub Repositories|Browser Extensions|Business Tools|Entertainment|Other'.split('|')
 CAT={}
 with open('backend/catalog.tsv') as f:
     for name,host,category,description,aliases,features in csv.reader(f,delimiter='\t'):
@@ -14,6 +14,25 @@ with open('backend/catalog.tsv') as f:
                          description=description,pricing='Free and paid' if name=='Gamma' else None,
                          platforms=['Web'] if category not in ('Developer Tools','Open Source') or name=='GitHub' else ['macOS'] if name!='Visual Studio Code' else ['macOS','Linux','Windows'],
                          reviewed='2026-12-27',aliases=[name]+list(filter(None,aliases.split('|'))),features=features.split('|'))
+
+for key,item in CAT.items():
+    item.update(slug=re.sub('[^a-z0-9]+','-',item['name'].lower()).strip('-'),
+                tags=item['features'],verification='Publisher reviewed',origin='curated')
+    if key in ('freecodecamp.org','obsproject.com','audacityteam.org','libreoffice.org','lichess.org','pexels.com'):
+        item['pricing']='Free'
+    if key in ('cleanup.pictures','framer.com','descript.com','chess.com'):
+        item['pricing']='Free option'
+    if key in ('obsproject.com','audacityteam.org','libreoffice.org','firefox.com'):
+        item['platforms']=['macOS','Windows','Linux']
+    if key in ('capcut.com','signal.org','bitwarden.com','duolingo.com'):
+        item['platforms']=['Android','iOS']+([] if key=='signal.org' else ['Web'])
+    if key=='raycast.com':
+        item['platforms']=['macOS']
+    if key=='excalidraw.com':
+        item['repository']='https://github.com/excalidraw/excalidraw'
+SLUGS={r['slug']:k for k,r in CAT.items()}
+if len(SLUGS)!=len(CAT):
+    raise ValueError('Duplicate slug')
 
 def public(item):
     return {k:v for k,v in item.items() if k not in ('features','aliases')}
@@ -30,18 +49,27 @@ def connection():
 
 def setup():
     with connection() as c:
-        c.executescript(Path('backend/001.sql').read_text())
+        version=c.execute('PRAGMA user_version').fetchone()[0]
+        if version>2:
+            raise RuntimeError('Newer database version')
+        for n in range(version+1,3):
+            c.executescript('BEGIN;'+Path(f'backend/{n:03}.sql').read_text()+'COMMIT;')
         c.executemany('INSERT OR IGNORE INTO categories VALUES(?)',[(x,) for x in CATEGORIES])
         for key,r in CAT.items():
             c.execute('INSERT INTO resources VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,official_url=excluded.official_url,category=excluded.category,description=excluded.description,pricing=excluded.pricing,platforms=excluded.platforms,reviewed=excluded.reviewed',
                       (key,r['name'],r['official_url'],r['category'],r['description'],r['pricing'],json.dumps(r['platforms']),r['reviewed']))
+            c.execute('INSERT INTO profiles(resource,slug,tags,verified) VALUES(?,?,?,?) ON CONFLICT(resource) DO UPDATE SET slug=excluded.slug,tags=excluded.tags,verified=excluded.verified',(key,r['slug'],json.dumps(r['tags']),r['reviewed']))
             c.execute('DELETE FROM aliases WHERE resource=?',(key,))
             c.executemany('INSERT OR IGNORE INTO aliases VALUES(?,?)',[(x.casefold(),key) for x in r['aliases']])
+        for alias,key in c.execute('SELECT alias,resource FROM corrections'):
+            if key in CAT and alias not in CAT[key]['aliases']:
+                CAT[key]['aliases'].append(alias)
         c.execute("DELETE FROM jobs WHERE status!='completed'")
     purge()
 
 def purge():
     with connection() as c:
+        c.execute('DELETE FROM events WHERE at<?',(time.time()-62*86400,))
         c.execute('DELETE FROM jobs WHERE expires<?',(time.time(),))
         c.execute('DELETE FROM sources WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE source=digest)')
 

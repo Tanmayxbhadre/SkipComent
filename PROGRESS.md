@@ -14,7 +14,7 @@
 # Phase 2
 - [x] Audit Phase 1 and identify test limitations
 - [ ] Fix matching, media coverage and privacy issues
-- [ ] Migrate resource and activity storage, expand catalogue
+- [x] Migrate resource and activity storage, expand catalogue
 - [ ] Improve context, evidence, cancellation and recovery
 - [ ] Redesign home, results, directory and details
 - [ ] Add first-party trends, saves, collections and optional auth

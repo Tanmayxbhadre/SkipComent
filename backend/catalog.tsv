@@ -22,3 +22,35 @@ Ruby	www.ruby-lang.org	Developer Tools	Dynamic programming language.		interprete
 Perl	www.perl.org	Developer Tools	Scripting language for text processing.	perl5	interpreter|cpan|larry wall
 jq	jqlang.org	Developer Tools	Command-line JSON processor.		json|filter|processor
 Homebrew	brew.sh	Developer Tools	Install packages on macOS and Linux.	brew	formulae|casks|packages
+Supabase	supabase.com	Developer Tools	Build apps with Postgres, authentication and storage.	supa base|सुपाबेस	postgres|realtime|authentication|edge functions
+Vercel	vercel.com	Developer Tools	Deploy web apps and preview changes.	वर्सेल	next.js|deployment|preview|hosting
+Linear	linear.app	Productivity	Track issues and plan software releases.		issues|sprints|cycles|roadmap
+Raycast	www.raycast.com	Productivity	Launch apps and run commands from the keyboard.	ray cast	launcher|shortcuts|commands|extensions
+Product Hunt	www.producthunt.com	Websites	Discover newly launched products.	producthunt	launches|upvotes|makers
+Google Lens	lens.google	AI Tools	Search using a camera or an image.	गूगल लेंस	visual search|camera|translate|reverse image
+Cleanup.pictures	cleanup.pictures	AI Tools	Erase unwanted objects and people from pictures.	cleanup pictures	remove objects|photo|erase|retouch
+CapCut	www.capcut.com	Applications	Edit video clips with captions and effects.	cap cut|कैपकट	video edit|captions|effects|timeline
+Pexels	www.pexels.com	Websites	Search stock photos and videos.		stock photos|videos|photography
+Unsplash	unsplash.com	Websites	Browse photographs and illustrations.		stock photos|photography|illustrations
+Overleaf	www.overleaf.com	Student Resources	Write and collaborate on LaTeX documents.	over leaf	latex|references|papers|resume
+Khan Academy	www.khanacademy.org	Education	Practise academic subjects with lessons and exercises.	खान अकादमी	math|lessons|exercises
+freeCodeCamp	www.freecodecamp.org	Education	Learn programming through free coding courses.	free code camp	coding|certification|curriculum
+Framer	www.framer.com	Design	Design and publish websites visually.		website builder|cms|design
+OBS Studio	obsproject.com	Open Source	Record the screen and stream live video.	obs|open broadcaster software	screen recording|streaming|scenes
+Audacity	www.audacityteam.org	Open Source	Record and edit multitrack audio.		audio editor|waveform|recording
+LibreOffice	www.libreoffice.org	Open Source	Work with documents, spreadsheets and slides.	libre office	writer|calc|impress|office suite
+Firefox	www.firefox.com	Applications	Browse websites with privacy controls.	mozilla firefox	browser|tabs|extensions
+Chess.com	www.chess.com	Games	Play chess and solve tactics puzzles.	chess dot com	chess|puzzles|lessons
+Lichess	lichess.org	Games	Play online chess and review games.	li chess	chess|puzzles|analysis board
+Excalidraw	excalidraw.com	Design	Sketch diagrams on a shared whiteboard.	excali draw	whiteboard|diagram|sketch
+Postman	www.postman.com	Developer Tools	Build and test API requests.		api|requests|collections
+Docker	www.docker.com	Developer Tools	Package and run containerised applications.		containers|images|compose
+Cloudflare	www.cloudflare.com	Business Tools	Deliver and protect web applications.	cloud flare	dns|workers|cdn
+Netlify	www.netlify.com	Developer Tools	Deploy websites with build previews.		deployment|preview|hosting
+Zotero	www.zotero.org	Student Resources	Manage research references and citations.		citations|bibliography|papers
+Bitwarden	bitwarden.com	Browser Extensions	Store and autofill passwords across devices.	bit warden	password manager|vault|autofill
+Kapwing	www.kapwing.com	Entertainment	Edit videos and create memes online.		video edit|subtitles|memes
+Descript	www.descript.com	AI Tools	Edit recordings by editing their transcript.		video edit|transcript|podcast
+Signal	www.signal.org	Applications	Send messages and make private calls.	signal messenger	messaging|calls|encrypted
+Wikipedia	www.wikipedia.org	Education	Read and contribute encyclopedia articles.	विकिपीडिया	encyclopedia|articles|references
+Grammarly	www.grammarly.com	Productivity	Check grammar and improve written drafts.		grammar|writing|proofreading
