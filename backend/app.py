@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from . import db,media,providers,recognition,verify
+from . import db,media,providers,recognition,verify,routes
 
 os.umask(0o077)
 if Path('.env').exists() and os.getenv("LINKLENS_TEST")!="1":
@@ -119,16 +119,6 @@ def lookup(kind,key,visitor='local'):
             return 200,json.loads(c.execute('SELECT payload FROM results WHERE id=?',(key,)).fetchone()[0])
     return 404,{'message':'Not found or expired.'}
 
-def feedback(d):
-    rid,key,value=d['result_id'],d['resource_id'],d['correct']
-    if type(value)!=bool or not all(isinstance(x,str) for x in [rid,key]):
-        raise ValueError
-    with db.connection() as c:
-        if not c.execute('SELECT 1 FROM evidence JOIN jobs ON result=jobs.id WHERE result=? AND resource=? AND expires>?',(rid,key,time.time())).fetchone():
-            raise ValueError
-        c.execute('INSERT OR REPLACE INTO feedback VALUES(?,?,?)',(rid,key,int(value)))
-    return 200,{'saved':True}
-
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -143,10 +133,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type',mime+'; charset=utf-8')
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('Cache-Control','no-store')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
+        self.send_header('X-Frame-Options','DENY')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Content-Security-Policy',"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(raw)
+
+    def user(self):
+        token=self.headers.get('X-Visitor','')
+        if not re.fullmatch('[0-9a-f]{32}',token):
+            raise ValueError
+        return hashlib.sha256(token.encode()).hexdigest()
 
     def valid(self):
         host=self.headers.get('Host')
@@ -155,14 +154,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid():
             return self.reply(403,{})
-        files={'/':('index.html','text/html'),'/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript')}
-        if self.path in files:
-            name,mime=files[self.path]
-            return self.reply(200,Path('frontend',name).read_bytes(),mime)
+        try:
+            page=routes.page(self.path,PORT)
+            if page:
+                return self.reply(*page)
+        except (TypeError,ValueError):
+            return self.reply(400,{})
         if self.path=='/api/health':
             return self.reply(200,dict(status='ok',catalogue=len(db.CAT),search=bool(os.getenv('BRAVE_KEY')),ffmpeg=bool(shutil.which('ffmpeg'))))
         match=re.fullmatch('/api/(jobs|results|resources)/([a-z0-9.-]{1,100})',self.path)
-        self.reply(*(lookup(*match.groups()) if match else (404,{})))
+        try:
+            self.reply(*(lookup(*match.groups(),visitor=self.user() if match[1]!='resources' else None) if match else (404,{})))
+        except ValueError:
+            self.reply(403,{})
 
     def do_POST(self):
         if not BODIES.acquire(False):
@@ -186,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             size=int(self.headers['Content-Length'])
             match=re.fullmatch('/api/analyze/(image|video|url|text)',self.path)
-            if not match and self.path!='/api/feedback':
+            if not match and self.path not in ('/api/feedback','/api/clear','/api/event','/api/cancel'):
                 return self.reply(404,{})
             kind=match[1] if match else 'feedback'
             if not 0<size<=({'image':8*1024**2,'video':providers.MAX}.get(kind,24000)):
@@ -198,10 +202,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if kind in MIME:
                 from urllib.parse import unquote
-                result=submit(kind,data,unquote(self.headers.get('X-Context','')))
+                result=submit(kind,data,unquote(self.headers.get('X-Context','')),self.user())
             else:
                 d=json.loads(data)
-                result=feedback(d) if kind=='feedback' else submit(kind,d[kind])
+                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],visitor=self.user())
             self.reply(*result)
         except (ValueError,KeyError,TypeError,RecursionError):
             self.reply(400,{'message':'Check the input. Use an HTTPS video link or a supported file.'})
@@ -219,7 +223,7 @@ def start():
             time.sleep(60)
             db.purge()
     threading.Thread(target=cleanup,daemon=True).start()
-    print(f'LinkLens at http://127.0.0.1:{PORT}',flush=True)
+    print(f'SkipComent at http://127.0.0.1:{PORT}',flush=True)
     server.serve_forever()
 
 if __name__=='__main__':

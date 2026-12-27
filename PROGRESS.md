@@ -15,7 +15,7 @@
 - [x] Audit Phase 1 and identify test limitations
 - [x] Fix matching, media coverage and privacy issues
 - [x] Migrate resource and activity storage, expand catalogue
-- [ ] Improve context, evidence, cancellation and recovery
+- [x] Improve context, evidence, cancellation and recovery
 - [ ] Redesign home, results, directory and details
 - [ ] Add first-party trends, saves, collections and optional auth
 - [ ] Mobile, SEO and PWA
