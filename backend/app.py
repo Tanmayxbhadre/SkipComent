@@ -20,7 +20,7 @@ PORT=int(os.getenv('PORT','8787'))
 FALLBACK='URL analysis unavailable. Provide an authorised screenshot, video or description.'
 MIME={'image':{'image/jpeg','image/png','image/webp'},'video':{'video/mp4','video/webm','video/quicktime'}}
 
-def process(job,kind,platform,data,context):
+def process(job,kind,platform,data,context,previous=None):
     def stage(label):
         db.stage(job,label)
     try:
@@ -52,6 +52,9 @@ def process(job,kind,platform,data,context):
                     c.execute("INSERT INTO searches VALUES(?,'brave',?)",(job,len(verified)))
             except Exception:
                 notes.append('Search unavailable. Used the reviewed catalogue.')
+        if previous:
+            hits,options=recognition.combine(previous,hits,options)
+            notes.append('Includes earlier evidence from this analysis. Repeating a clue does not raise its score.')
         stage('Verifying resources')
         for r in hits+options:
             if r['official_url']!=db.CAT[r['id']]['official_url'] or urlsplit(r['official_url']).scheme!='https':
@@ -75,12 +78,24 @@ def process(job,kind,platform,data,context):
     finally:
         SLOTS.release()
 
-def submit(kind,body,context='',visitor='local'):
+def submit(kind,body,context='',visitor='local',prior=None):
+    previous=None
+    if prior:
+        if kind=='url' or not re.fullmatch('[a-f0-9]{32}',prior):
+            raise ValueError
+        code,previous=lookup('results',prior,visitor)
+        if code!=200:
+            return 404,{'message':'Earlier evidence expired. Clear the input to start a new analysis.'}
     if not isinstance(context,str) or len(context)>3000:
         raise ValueError
     platform='upload'
     if kind=='url':
         platform,vid,body=providers.parse(body)
+        if platform=='instagram':
+            kind='post' if urlsplit(body).path.startswith('/p/') else 'Reel'
+            return 200,dict(status='needs_input',source_platform=platform,source_type=kind.lower(),
+                            video_id=vid,analysis_method='none',resources=[],
+                            message=f'SkipComent cannot read this Instagram {kind} from its link alone. Paste the caption or attach a screenshot or video you can share.')
         if platform!='direct' or not providers.approved(body):
             return 200,dict(status='needs_input',source_platform=platform,video_id=vid,analysis_method='none',message=FALLBACK,resources=[])
     elif kind=='text':
@@ -91,7 +106,7 @@ def submit(kind,body,context='',visitor='local'):
     else:
         media.format_of(body,kind=='video')
     settings=[os.getenv(k) for k in ('OCR','OCR_LANG','VISION_MODEL','SPEECH','SPEECH_MODEL','LANGUAGE_HINT')]
-    digest=hashlib.sha256(json.dumps(['phase2',visitor,kind,context,settings,bool(os.getenv('BRAVE_KEY'))]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
+    digest=hashlib.sha256(json.dumps(['phase2.1',visitor,prior,kind,context,settings,bool(os.getenv('BRAVE_KEY'))]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
     now=time.time()
     with LOCK,db.connection() as c:
         c.execute('BEGIN IMMEDIATE')
@@ -105,7 +120,7 @@ def submit(kind,body,context='',visitor='local'):
         if not SLOTS.acquire(False):
             c.rollback()
             return 503,{'message':'Queue full. Try again shortly.'}
-    POOL.submit(process,job,kind,platform,body,context)
+    POOL.submit(process,job,kind,platform,body,context,previous)
     return 202,dict(job_id=job,status='queued',cached=False)
 
 def lookup(kind,key,visitor='local'):
@@ -209,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if kind in MIME:
                 from urllib.parse import unquote
-                result=submit(kind,data,unquote(self.headers.get('X-Context','')),self.user())
+                result=submit(kind,data,unquote(self.headers.get('X-Context','')),self.user(),self.headers.get('X-Prior'))
             else:
                 d=json.loads(data)
                 if self.path.startswith('/api/account/'):
@@ -217,7 +232,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(*account.handle(self,self.path.split('/')[-1],d))
                     except Exception:
                         return self.reply(400,{'message':'Account request failed. Check setup or try a new code.'})
-                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],visitor=self.user())
+                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],visitor=self.user(),prior=self.headers.get('X-Prior'))
             self.reply(*result)
         except (ValueError,KeyError,TypeError,RecursionError):
             self.reply(400,{'message':'Check the input. Use an HTTPS video link or a supported file.'})

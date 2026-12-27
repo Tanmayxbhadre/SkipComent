@@ -9,7 +9,7 @@ RULES=[
  (r'(?:screen|स्क्रीन).{0,12}(?:record|capture|रिकॉर्ड)','screen recording scenes'),
  (r'(?:coding|code).{0,20}(?:course|learn|sikh|सीख)','coding curriculum'),
  (r'(?:chess|शतरंज|बुद्धिबळ)','chess puzzles'),
- (r'(?:website|site).{0,18}(?:build|ban[aव]|बन)','website builder design'),
+ (r'(?:website|site)\s+(?:builder|ban[aव]|बन)','website builder design'),
 ]
 def expand(s):
     return ' '.join(phrase for pattern,phrase in RULES if re.search(pattern,s))

@@ -66,7 +66,7 @@ def rank(signals,verified=()):
             score=72
         elif 'similar spelling' in types or types.intersection({'vision','logo','interface'}):
             score=52
-        elif f>=2:
+        elif f>=2 or 'video edit' in features:
             score=49+min(15,3*f)
         else:
             continue
@@ -93,3 +93,18 @@ def rank(signals,verified=()):
         row['match_type']='identified' if row['confidence_score']>=70 else 'possible'
     rows.sort(key=lambda r:(-r['confidence_score'],r['name']))
     return [r for r in rows if r['confidence_score']>=70],[r for r in rows if r['confidence_score']<70][:4]
+
+def combine(previous,hits,options):
+    """Carry reviewed evidence forward without promoting repeat submissions."""
+    unique={r['id']:r for r in hits+options}
+    for old in previous['resources']+previous['alternatives']:
+        key=old['id']
+        if key not in CAT or old['official_url']!=CAT[key]['official_url']:
+            continue
+        now=unique.get(key)
+        row=dict(old if not now or old['confidence_score']>now['confidence_score'] else now)
+        prior=[e if e.startswith('Earlier input · ') else 'Earlier input · '+e for e in old['evidence']]
+        row['evidence']=list(dict.fromkeys((now['evidence'] if now else [])+prior))[:12]
+        unique[key]=row
+    ordered=sorted(unique.values(),key=lambda r:-r['confidence_score'])
+    return [r for r in ordered if r['confidence_score']>=70],[r for r in ordered if r['confidence_score']<70][:4]

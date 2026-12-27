@@ -26,10 +26,11 @@ async function poll(id,update) {
     await delay(420)
   }
 }
-export async function analyse(mode,value,context,update,started=()=>{}) {
+export async function analyse(mode,value,context,update,started=()=>{},prior=null) {
   const body=['video','image'].includes(mode)
     ?{method:'POST',headers:{'Content-Type':value.type,'X-Context':encodeURIComponent(context)},body:value}
     :json({[mode]:value})
+  if(prior&&mode!=='url')body.headers['X-Prior']=prior
   const start=await request('analyze/'+mode,body)
   if(!start.job_id)return start
   started(start.job_id)
@@ -145,16 +146,21 @@ function home(){
   for(const k of ['AI Tools','Developer Tools','Design','Games','Student Resources','Open Source'])
     link(row,k,'/explore?category='+encodeURIComponent(k),'button chip')
 }
+function instagramKind(value){
+  const match=/^https:\/\/(?:(?:www|m)\.)?instagram\.com\/(p|reels?)\/[a-zA-Z0-9_-]{5,32}\/?(?:[?#][^\s]*)?$/.exec(value.trim())
+  return match ? (match[1]==='p'?'post':'Reel') : null
+}
 function composer(container){
   const form=add(container,'form','','composer'),entry=add(form,'div','','entry')
   const glyph=icon('link');entry.append(glyph)
   const draft=read(sessionStorage,'draft',{})
-  const url=field(entry,'Paste an Instagram Reel, YouTube Short or video link...',draft.url||'')
+  let prior=draft.prior||null
+  const url=field(entry,'Paste an Instagram post, Reel or video link…',draft.url||'')
   url.type='url';url.autocomplete='off';url.inputMode='url'
   const desc=add(entry,'textarea');desc.rows=3;desc.maxLength=3000;desc.value=draft.text||''
   desc.setAttribute('aria-label','Caption or description')
   const paste=btn(entry,'Paste link',async()=>{try{url.value=(await navigator.clipboard.readText()).trim();url.oninput()}catch{url.focus();notify('Paste your link into the field.')}},'icon','paste')
-  const clear=btn(entry,'Clear input',()=>{url.value='';desc.value='';file=null;sessionStorage.removeItem('draft');mode('url');url.focus()},'icon','close')
+  const clear=btn(entry,'Clear input',()=>{url.value='';desc.value='';file=null;prior=null;sessionStorage.removeItem('draft');mode('url');url.focus()},'icon','close')
   const fileInput=add(form,'input');fileInput.type='file';fileInput.hidden=true
   const note=add(form,'small')
   const tools=add(form,'div','','split'),options=add(tools,'div','','row')
@@ -164,21 +170,25 @@ function composer(container){
   for(const [key,label] of [['image','Screenshot'],['video','Video'],['text','Describe'],['url','Link']]){
     buttons[key]=btn(options,label,()=>['image','video'].includes(key)?upload(key):mode(key),'plain',key==='url'?'link':key)
   }
-  const submit=add(tools,'button','Analyse','primary');submit.type='submit';submit.append(icon('arrow'))
+  const submit=add(tools,'button','','primary');submit.type='submit';add(submit,'span','Analyse');submit.append(icon('arrow'))
   const provider=add(container,'div','','provider')
   const progress=add(container,'div');progress.id='progress';progress.setAttribute('role','status')
   function detect(){
     provider.replaceChildren()
     let host=''
     try{host=new URL(url.value).hostname.replace(/^(www|m)\./,'')}catch{}
-    if(host)provider.append(host==='instagram.com'?'Instagram Reel':host==='youtube.com'||host==='youtu.be'?'YouTube':host)
+    const instagram=instagramKind(url.value)
+    if(current==='url')submit.querySelector('span').textContent=instagram?'Add details':'Analyse'
+    if(host)provider.append(host==='instagram.com'?(instagram?'Instagram '+instagram:'Instagram'):host==='youtube.com'||host==='youtu.be'?'YouTube':host)
     else provider.append(icon('instagram'),'Instagram',icon('youtube'),'YouTube','·','Authorised uploads')
-    clear.hidden=!url.value&&!desc.value&&!file
-    sessionStorage.draft=JSON.stringify({url:url.value,text:desc.value})
+    clear.hidden=!url.value&&!desc.value&&!file&&!prior
+    sessionStorage.draft=JSON.stringify({url:url.value,text:desc.value,prior,mode:current})
   }
-  url.oninput=desc.oninput=detect
+  url.oninput=()=>{prior=null;progress.replaceChildren();detect()}
+  desc.oninput=detect
   function mode(k){
     current=k
+    submit.querySelector('span').textContent='Analyse'
     if(k==='text'||k==='url')file=null
     url.disabled=url.hidden=k!=='url';url.required=!url.hidden
     desc.hidden=k==='url';desc.required=k==='text'
@@ -186,7 +196,11 @@ function composer(container){
     paste.hidden=url.hidden
     glyph.replaceChildren(icon(k==='url'?'link':k).firstChild)
     for(const [key,b] of Object.entries(buttons))b.hidden=key===k
-    note.textContent=file?file.name+' · Only upload material you can process.':url.hidden&&url.value?'Adding context to your link.':''
+    note.textContent=file?file.name+' · Only upload material you can process.':prior?'Keeping your earlier evidence. Clear the input to start over.':url.hidden&&url.value?'Adding context to your link.':''
+    const kind=instagramKind(url.value)
+    if(kind&&k==='text'){
+      note.textContent='SkipComent cannot read this Instagram '+kind+' from the link alone. Paste the caption above or attach a screenshot or video you can share.'
+    }
     progress.replaceChildren();detect()
     if(k==='text')desc.focus()
   }
@@ -211,6 +225,10 @@ function composer(container){
   }
   async function run(id){
     if(busy)return
+    if(!id&&current==='url'&&instagramKind(url.value)){
+      mode('text')
+      return
+    }
     busy=true;progress.replaceChildren()
     const controls=[...form.elements];controls.forEach(c=>c.disabled=true)
     const stage=add(progress,'p','Checking existing discoveries…')
@@ -221,11 +239,12 @@ function composer(container){
     }
     try{
       if(id)started(id)
-      const result=id?await poll(id,update):await analyse(current,file||(current==='url'?url.value.trim():desc.value.trim()),desc.value,update,started)
+      const result=id?await poll(id,update):await analyse(current,file||(current==='url'?url.value.trim():desc.value.trim()),desc.value,update,started,prior)
       sessionStorage.removeItem('job')
-      if(result.status==='needs_input')return recovery('We couldn’t access enough information from this '+(result.source_platform==='instagram'?'Reel':'link')+'. Add an authorised screenshot, clip or caption.')
+      if(result.status==='needs_input')return recovery(result.message||'Please add a caption, screenshot or video.')
       sessionStorage['source:'+result.id]=url.value
       if(file||desc.value)sessionStorage['context:'+result.id]=desc.value
+      sessionStorage.removeItem('draft')
       location.assign('/results/'+result.id)
     }catch(e){
       const interrupted=e instanceof TypeError && sessionStorage.job
@@ -353,7 +372,7 @@ async function results(id){
   if(origin&&data.source_platform==='upload'||origin&&data.source_platform==='text')add(note,'small','Original link kept for reference only · '+origin)
   for(const message of [data.message,...data.notes].filter(Boolean))add(note,'p',message)
   btn(note,'Add information',()=>{
-    sessionStorage.draft=JSON.stringify({url:origin,text:sessionStorage['context:'+id]||'',mode:'text'})
+    sessionStorage.draft=JSON.stringify({prior:id,url:origin,text:sessionStorage['context:'+id]||'',mode:'text'})
     location.assign('/')
   })
   const all=data.resources

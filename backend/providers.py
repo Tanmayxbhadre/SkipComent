@@ -18,13 +18,19 @@ def parse(url):
         if not re.fullmatch('[A-Za-z0-9_-]{11}',vid):
             raise ValueError
         return 'youtube',vid,'https://www.youtube.com/watch?v='+vid
-    for domain,pattern,platform in [('instagram.com',r'/reels?/([\w-]{5,32})','instagram'),('facebook.com',r'/reel/(\d+)','facebook'),('tiktok.com',r'/@[\w.-]+/video/(\d+)','tiktok')]:
+    if h in ('instagram.com','m.instagram.com'):
+        match=re.fullmatch(r'/(p|reels?)/([A-Za-z0-9_-]{5,32})',path)
+        if not match:
+            raise ValueError
+        kind='p' if match[1]=='p' else 'reel'
+        return 'instagram',match[2],f'https://instagram.com/{kind}/{match[2]}'
+    for domain,pattern,platform in [('facebook.com',r'/reel/(\d+)','facebook'),('tiktok.com',r'/@[\w.-]+/video/(\d+)','tiktok')]:
         if h==domain:
             match=re.fullmatch(pattern,path)
             if not match:
                 raise ValueError
             vid=match[1]
-            return platform,vid,'https://'+domain+('/reel/'+vid if platform=='instagram' else path)
+            return platform,vid,'https://'+domain+path
     if not re.fullmatch(r'/[a-zA-Z0-9_./-]+\.(mp4|mov|webm)',path,re.I) or '..' in path:
         raise ValueError
     if any(not k.startswith('utm_') and k not in ('fbclid','gclid') for k in parse_qs(u.query,keep_blank_values=True)):

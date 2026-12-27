@@ -46,10 +46,17 @@ async function run(){
   url.value='https://www.instagram.com/reel/ABC1234/'
   url.dispatchEvent(new win.Event('input'))
   get('form').requestSubmit()
-  await until(()=>get('#progress button'))
-  click('Caption or description')
+  assert.equal(get('.provider').textContent,'Instagram Reel')
   assert.equal(url.value,'https://www.instagram.com/reel/ABC1234/')
   assert.equal(get('textarea').hidden,false)
+  click('Link')
+  url.value='https://www.instagram.com/p/DhcOuINDKQM/?igsh=example'
+  url.dispatchEvent(new win.Event('input'))
+  assert.equal(get('.provider').textContent,'Instagram post')
+  get('form').requestSubmit()
+  assert.match(get('form small').textContent,/cannot read this Instagram post/)
+  assert.equal(get('textarea').hidden,false)
+  assert.equal(get('#progress').textContent,'')
   get('button[aria-label="Save Figma"]').click()
   const library=win.localStorage.library
   assert.ok('figma.com' in JSON.parse(library).saved)

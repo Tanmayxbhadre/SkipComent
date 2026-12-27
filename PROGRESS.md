@@ -19,4 +19,4 @@
 - [x] Redesign home, results, directory and details
 - [x] Add first-party trends, saves, collections and optional auth
 - [x] Mobile, SEO and PWA
-- [ ] Security checks, regression benchmarks and readiness review
+- [x] Security checks, regression benchmarks and readiness review

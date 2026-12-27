@@ -28,3 +28,9 @@ No account required. Optional Supabase requires backend/supabase.sql applied to 
 Private API calls require X-Visitor, a random 32-character lowercase hex browser secret. Jobs, cache, results, cancellation and feedback are scoped to it. Guest history and saves use local storage. Source context remains in session storage. Private routes use noindex and no-store. Never expose this development HTTP server publicly. Isolate decoders before accepting public uploads. Treat feedback as untrusted and review aliases manually.
 
 GET /api/directory?days=7 returns catalogue and activity. POST /api/cancel accepts job_id and stops at stage boundaries. POST /api/clear deletes visitor jobs and activity. POST /api/event accepts resource_id, action and result_id for discoveries. Counts use one browser per resource, action and UTC day. Trends decay over 1, 7 or 30 days, include growth and recalculate on request. Three distinct browsers required by default. Bot detection is basic. This measures local activity only.
+
+## Instagram URL fix and regression checks
+
+Both /p/ and /reel/ are accepted. The browser opens a caption or upload prompt directly. The server returns needs_input with the original shortcode and source type. No private access or automatic Instagram media extraction is attempted. Restart an older Python process to update the raw API. Frontend changes load on refresh.
+
+20 Python tests and the DOM flow suite passed. Network, PKCE exchange and cancellation queue tests use mocks. Follow-up text and uploads can include X-Prior with the earlier result ID. Only the same visitor can reuse evidence. The original source is retained in tab storage. Screenshots, descriptions and clips remain independent of any social link.
