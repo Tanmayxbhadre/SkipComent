@@ -1,0 +1,1 @@
+{"name":"SkipComent","short_name":"SkipComent","start_url":"/","display":"standalone","theme_color":"#5849f4","background_color":"#ffffff","icons":[{"src":"/mark.svg","sizes":"any","type":"image/svg+xml"}],"share_target":{"action":"/share","method":"GET","params":{"text":"text","url":"url"}}}

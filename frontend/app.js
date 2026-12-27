@@ -1,108 +1,461 @@
-async function request(path, options) {
-  const response = await fetch('/api/' + path, options)
-  const data = await response.json()
-  if (!response.ok) throw Error(data.message || 'Unable to read this result.')
+const browser=typeof document!=='undefined'
+const random=()=>crypto.randomUUID().replaceAll('-','')
+const visitor=browser?(localStorage.visitor ||= random()):random()
+export async function request(path,options={}) {
+  const response=await fetch('/api/'+path,{...options,headers:{...options.headers,'X-Visitor':visitor}})
+  const data=await response.json()
+  if(!response.ok) throw Error(data.message||'Result expired or unavailable.')
   return data
 }
-const json = body => ({method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
-
-export async function analyse(mode, value, context, update) {
-  const body = ['video','image'].includes(mode)
-    ? {method:'POST', headers:{'Content-Type':value.type,'X-Context':encodeURIComponent(context)},body:value}
-    : json({[mode]:value})
-  const start = await request('analyze/'+mode,body)
-  if (!start.job_id) return start
-  for (let i=0;i<1800;i++) {
-    const job = await request('jobs/'+start.job_id)
-    if (job.status==='failed') throw Error(job.stage)
-    if (job.status==='completed') return {...await request('results/'+job.result_id),cached:start.cached}
+const json=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+const post=(path,body)=>request(path,json(body))
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function poll(id,update) {
+  let failures=0
+  for(;;){
+    let job
+    try{job=await request('jobs/'+id);failures=0}
+    catch(e){
+      if(!(e instanceof TypeError)||++failures>5)throw e
+      update('Connection lost. Reconnecting…')
+      await delay(500*2**failures);continue
+    }
+    if(['failed','cancelled'].includes(job.status))throw Error(job.stage)
+    if(job.status==='completed')return request('results/'+id)
     update(job.stage)
-    await new Promise(resolve=>setTimeout(resolve,400))
+    await delay(420)
   }
-  throw Error('Processing timed out.')
 }
-
-function mount() {
-  const $ = selector=>document.querySelector(selector)
-  const icons = {
-    url:'M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2',
-    image:'M3 3h18v18H3z M3 17l5-5 4 4 4-5 5 6M8 7v1',
-    video:'M3 5h13v14H3z M16 10l6-4v12l-6-4',
-    text:'M4 7V4h16v3M12 4v16M8 20h8',
-    light:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',
-    dark:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0'
+export async function analyse(mode,value,context,update,started=()=>{}) {
+  const body=['video','image'].includes(mode)
+    ?{method:'POST',headers:{'Content-Type':value.type,'X-Context':encodeURIComponent(context)},body:value}
+    :json({[mode]:value})
+  const start=await request('analyze/'+mode,body)
+  if(!start.job_id)return start
+  started(start.job_id)
+  return {...await poll(start.job_id,update),cached:start.cached}
+}
+const paths={
+  bookmark:'M6 3h12v18l-6-4-6 4z',arrow:'M4 12h16m-6-6 6 6-6 6',
+  link:'M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2',
+  image:'M3 3h18v18H3z M3 17l5-5 4 4 4-5 5 6M8 7v1',
+  video:'M3 5h13v14H3z M16 10l6-4v12l-6-4',text:'M4 7V4h16v3M12 4v16M8 20h8',
+  light:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',dark:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+  paste:'M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6m-6 4h4',close:'m6 6 12 12M18 6 6 18',
+  explore:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',trend:'M2 18l8-8 4 4 8-9m-7 0h7v7',
+  instagram:'M8 3h8a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0m1-5h.1',
+  youtube:'M4 5q8-1 16 0 3 0 3 7t-3 7q-8 1-16 0-3 0-3-7t3-7M10 9l5 3-5 3z'
+}
+function icon(name){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true}))svg.setAttribute(k,v)
+  const path=document.createElementNS(svg.namespaceURI,'path')
+  path.setAttribute('d',paths[name]);svg.append(path);return svg
+}
+const $=selector=>document.querySelector(selector)
+function add(parent,tag,text='',cls=''){
+  const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el
+}
+function btn(parent,text,click,cls='',glyph){
+  const b=add(parent,'button','',cls);b.type='button';b.title=text;b.setAttribute('aria-label',text)
+  if(glyph)b.append(icon(glyph))
+  if(cls!=='icon')add(b,'span',text)
+  b.onclick=async()=>{try{await click(b)}catch(e){notify(e.message)}}
+  return b
+}
+function link(parent,text,href,cls=''){const a=add(parent,'a',text,cls);a.href=href;return a}
+function field(parent,label,value=''){
+  const el=add(parent,'input');el.placeholder=label;el.setAttribute('aria-label',label);el.value=value;return el
+}
+function select(parent,label,values,onchange){
+  const el=add(parent,'select');el.setAttribute('aria-label',label)
+  values.forEach(x=>add(el,'option',x).value=x);el.onchange=onchange;return el
+}
+function modal(title){
+  const d=$('#dialog');d.replaceChildren()
+  const row=add(d,'div','','split');add(row,'h2',title)
+  btn(row,'Close',()=>d.close(),'icon','close')
+  if(!d.open)d.showModal()
+  return d
+}
+let timer
+function notify(text){
+  const el=$('#toast');el.textContent=text;clearTimeout(timer)
+  timer=setTimeout(()=>el.textContent='',3700)
+}
+const read=(storage,key,initial)=>JSON.parse(storage.getItem(key)||'null')||initial
+let state=browser?read(localStorage,'library',{saved:{},collections:[],history:[]}):null
+let signed=false,main,catalog=[],categories=[],sync=Promise.resolve()
+function persist(){
+  if(!signed)localStorage.library=JSON.stringify(state)
+  else {
+    const copy=structuredClone(state)
+    sync=sync.then(()=>post('account/sync',{library:copy})).catch(()=>notify('Sync failed. Keep this page open and retry.'))
   }
-  function icon(key) {
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
-    for(const [k,v] of Object.entries({width:18,height:18,viewBox:'0 0 24 24',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round',fill:'none','aria-hidden':true})) svg.setAttribute(k,v)
-    const path=document.createElementNS(svg.namespaceURI,'path')
-    path.setAttribute('d',icons[key]);svg.append(path);return svg
+}
+function event(r,action,result_id){
+  post('event',{resource_id:r.id,action,result_id}).catch(()=>{})
+}
+function toggle(r,b){
+  if(r.id in state.saved)delete state.saved[r.id]
+  else {state.saved[r.id]='';event(r,'save')}
+  persist()
+  if(location.pathname==='/saved')return saved()
+  b.setAttribute('aria-pressed',r.id in state.saved)
+  notify(r.id in state.saved?'Saved':'Removed from saved')
+}
+function saveButton(parent,r,compact=false){
+  const b=btn(parent,'Save '+(compact?r.name:''),el=>toggle(r,el),compact?'icon':'','bookmark')
+  b.setAttribute('aria-pressed',r.id in state.saved)
+}
+function section(title,to){
+  const s=add(main,'section'),top=add(s,'div','','split')
+  add(top,'h2',title)
+  if(to)link(top,'View all →',to,'more')
+  return s
+}
+function identity(parent,r,detail=false){
+  const box=add(parent,'div','','identity')
+  add(box,'span',r.name.slice(0,2),'badge').setAttribute('aria-hidden',true)
+  const copy=add(box,'div')
+  if(detail)add(copy,'h1',r.name)
+  else link(copy,r.name,'/resource/'+r.slug)
+  add(copy,'small',detail?r.id:r.category)
+}
+function cards(parent,items,view='grid',custom){
+  const wrap=add(parent,'div','',view)
+  for(const r of items){
+    const a=add(wrap,'article','','card'),top=add(a,'div','','split')
+    identity(top,r);saveButton(top,r,true);add(a,'p',r.description)
+    if(custom)custom(a,r)
   }
-  function theme(mode) {
-    document.documentElement.dataset.mode=mode
-    $('#theme').replaceChildren(icon(mode))
-    localStorage.setItem('theme',mode)
+  return wrap
+}
+const picks=()=>['figma','gamma','supabase','canva','zotero','lichess'].map(s=>catalog.find(r=>r.slug===s)).filter(Boolean)
+function home(){
+  const hero=add(main,'section','','hero'),title=add(hero,'h1','Skip the comment.')
+  add(title,'br');add(title,'em','Get the link.')
+  add(hero,'p','Find the websites, apps and tools you see in videos.')
+  composer(hero)
+  const recent=state.history.map(id=>catalog.find(r=>r.id===id)).filter(Boolean)
+  if(recent.length)cards(section('Recently discovered','/saved'),recent.slice(0,3))
+  const hot=catalog.filter(r=>r.trend).sort((a,b)=>b.trend-a.trend)
+  cards(section(hot.length?'Trending on SkipComent':'Curated picks',hot.length?'/trending':'/explore'),hot.length?hot.slice(0,3):picks().slice(0,3))
+  const row=add(section('Browse categories'), 'div','','row')
+  for(const k of ['AI Tools','Developer Tools','Design','Games','Student Resources','Open Source'])
+    link(row,k,'/explore?category='+encodeURIComponent(k),'button chip')
+}
+function composer(container){
+  const form=add(container,'form','','composer'),entry=add(form,'div','','entry')
+  const glyph=icon('link');entry.append(glyph)
+  const draft=read(sessionStorage,'draft',{})
+  const url=field(entry,'Paste an Instagram Reel, YouTube Short or video link...',draft.url||'')
+  url.type='url';url.autocomplete='off';url.inputMode='url'
+  const desc=add(entry,'textarea');desc.rows=3;desc.maxLength=3000;desc.value=draft.text||''
+  desc.setAttribute('aria-label','Caption or description')
+  const paste=btn(entry,'Paste link',async()=>{try{url.value=(await navigator.clipboard.readText()).trim();url.oninput()}catch{url.focus();notify('Paste your link into the field.')}},'icon','paste')
+  const clear=btn(entry,'Clear input',()=>{url.value='';desc.value='';file=null;sessionStorage.removeItem('draft');mode('url');url.focus()},'icon','close')
+  const fileInput=add(form,'input');fileInput.type='file';fileInput.hidden=true
+  const note=add(form,'small')
+  const tools=add(form,'div','','split'),options=add(tools,'div','','row')
+  let file=null,current='url',busy=false
+  function upload(k){fileInput.accept=k==='video'?'video/webm,video/mp4,video/quicktime':'image/png,image/jpeg,image/webp';fileInput.click()}
+  const buttons={}
+  for(const [key,label] of [['image','Screenshot'],['video','Video'],['text','Describe'],['url','Link']]){
+    buttons[key]=btn(options,label,()=>['image','video'].includes(key)?upload(key):mode(key),'plain',key==='url'?'link':key)
   }
-  theme(localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))
-  $('#theme').onclick=()=>theme(document.documentElement.dataset.mode==='dark'?'light':'dark')
-  const tabs=[...document.querySelectorAll('nav button')]
-  const file=$('#file'),url=$('#url'),desc=$('#description'),status=$('#status'),results=$('#results')
-  let mode
-  function select(key) {
-    mode=key
-    tabs.forEach(t=>t.setAttribute('aria-pressed',t.dataset.mode===key))
-    url.hidden=key!=='url'; url.required=!url.hidden
-    desc.hidden=!url.hidden;desc.required=key==='text'
-    desc.placeholder=desc.required?'What did it do? Include names, spoken clues or on-screen words.':'Optional context or transcript'
-    file.hidden=['url','text'].includes(key);file.required=!file.hidden;file.value=''
-    file.accept=key==='image'?'image/jpeg,image/png,image/webp':'video/mp4,video/quicktime,video/webm'
-    $('#hint').textContent={url:'Social links require a screenshot or description. Approved direct video links work here.',image:'Your own PNG, JPEG or WebP · Up to 8 MB',video:'Your own MP4, MOV or WebM · Up to 90 seconds and 32 MB',text:'Include as many distinctive details as you remember.'}[key]
-    results.replaceChildren();status.textContent=''
+  const submit=add(tools,'button','Analyse','primary');submit.type='submit';submit.append(icon('arrow'))
+  const provider=add(container,'div','','provider')
+  const progress=add(container,'div');progress.id='progress';progress.setAttribute('role','status')
+  function detect(){
+    provider.replaceChildren()
+    let host=''
+    try{host=new URL(url.value).hostname.replace(/^(www|m)\./,'')}catch{}
+    if(host)provider.append(host==='instagram.com'?'Instagram Reel':host==='youtube.com'||host==='youtu.be'?'YouTube':host)
+    else provider.append(icon('instagram'),'Instagram',icon('youtube'),'YouTube','·','Authorised uploads')
+    clear.hidden=!url.value&&!desc.value&&!file
+    sessionStorage.draft=JSON.stringify({url:url.value,text:desc.value})
   }
-  tabs.forEach(t=>{t.prepend(icon(t.dataset.mode));t.onclick=()=>select(t.dataset.mode)})
-  select('url')
-  function add(parent,tag,text,cls='') {
-    const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el
+  url.oninput=desc.oninput=detect
+  function mode(k){
+    current=k
+    if(k==='text'||k==='url')file=null
+    url.disabled=url.hidden=k!=='url';url.required=!url.hidden
+    desc.hidden=k==='url';desc.required=k==='text'
+    desc.placeholder=file?'Optional caption or context':'Paste a caption or describe what you saw…'
+    paste.hidden=url.hidden
+    glyph.replaceChildren(icon(k==='url'?'link':k).firstChild)
+    for(const [key,b] of Object.entries(buttons))b.hidden=key===k
+    note.textContent=file?file.name+' · Only upload material you can process.':url.hidden&&url.value?'Adding context to your link.':''
+    progress.replaceChildren();detect()
+    if(k==='text')desc.focus()
   }
-  function card(r,id) {
-    const article=add(results,'article','')
-    add(article,'h3',r.name)
-    add(article,'p',r.description)
-    add(article,'p',[r.category,...r.platforms,r.pricing].filter(Boolean).join(' · '))
-    add(article,'span',r.confidence_label+' · '+r.confidence_score+'/100 evidence score','score')
-    const list=add(article,'ul','')
-    r.evidence.forEach(x=>add(list,'li',x))
-    const actions=add(article,'div','','actions')
-    const link=add(actions,'a','Official website ↗','primary')
-    link.href=r.official_url;link.target='_blank';link.rel='noopener noreferrer'
-    const copy=add(actions,'button','Copy link')
-    copy.onclick=async()=>{try{await navigator.clipboard.writeText(r.official_url);copy.textContent='Copied'}catch{copy.textContent=r.official_url}}
-    for(const correct of [true,false]) {
-      const btn=add(actions,'button',correct?'Correct':'Incorrect')
-      btn.onclick=async()=>{
-        try{
-          await request('feedback',json({result_id:id,resource_id:r.id,correct}))
-          actions.querySelectorAll('button').forEach(x=>x.removeAttribute('aria-pressed'))
-          btn.setAttribute('aria-pressed',true)
-        }catch(e){status.textContent=e.message}
-      }
+  function attach(f){
+    if(!f||busy)return
+    const video=f.type.startsWith('video/')
+    if(!['image/png','image/jpeg','image/webp','video/webm','video/mp4','video/quicktime'].includes(f.type)||f.size>(video?32:8)*1024**2)return notify('Use PNG, JPEG or WebP up to 8 MB, or MP4, MOV or WebM up to 32 MB.')
+    file=f;mode(video?'video':'image')
+  }
+  fileInput.onchange=()=>{attach(fileInput.files[0]);fileInput.value=''}
+  form.ondragover=e=>{e.preventDefault();form.classList.add('drag')}
+  form.ondragleave=()=>form.classList.remove('drag')
+  form.ondrop=e=>{e.preventDefault();form.classList.remove('drag');attach(e.dataTransfer.files[0])}
+  form.onpaste=e=>{if(e.clipboardData.files.length){e.preventDefault();attach(e.clipboardData.files[0])}}
+  function recovery(msg){
+    progress.replaceChildren()
+    add(progress,'p',msg)
+    const row=add(progress,'div','','row')
+    btn(row,'Screenshot',()=>upload('image'),'button','image')
+    btn(row,'Video',()=>upload('video'),'button','video')
+    btn(row,'Caption or description',()=>mode('text'),'button','text')
+  }
+  async function run(id){
+    if(busy)return
+    busy=true;progress.replaceChildren()
+    const controls=[...form.elements];controls.forEach(c=>c.disabled=true)
+    const stage=add(progress,'p','Checking existing discoveries…')
+    const update=s=>stage.textContent=s
+    function started(job){
+      sessionStorage.job=job
+      btn(progress,'Cancel',async b=>{await post('cancel',{job_id:job});b.disabled=true})
+    }
+    try{
+      if(id)started(id)
+      const result=id?await poll(id,update):await analyse(current,file||(current==='url'?url.value.trim():desc.value.trim()),desc.value,update,started)
+      sessionStorage.removeItem('job')
+      if(result.status==='needs_input')return recovery('We couldn’t access enough information from this '+(result.source_platform==='instagram'?'Reel':'link')+'. Add an authorised screenshot, clip or caption.')
+      sessionStorage['source:'+result.id]=url.value
+      if(file||desc.value)sessionStorage['context:'+result.id]=desc.value
+      location.assign('/results/'+result.id)
+    }catch(e){
+      const interrupted=e instanceof TypeError && sessionStorage.job
+      if(!interrupted)sessionStorage.removeItem('job')
+      recovery(e.message)
+      if(e.message!=='Cancelled')btn(progress,'Retry',()=>run(interrupted||null))
+    }finally{
+      busy=false
+      controls.forEach(c=>c.disabled=false);url.disabled=url.hidden
     }
   }
-  $('form').onsubmit=async e=>{
-    e.preventDefault()
-    const controls=[...$('form').elements]
-    controls.forEach(c=>c.disabled=true)
-    results.replaceChildren();status.textContent='Submitting…'
-    try{
-      const data=await analyse(mode,mode==='url'?url.value.trim():mode==='text'?desc.value:file.files[0],desc.value,s=>status.textContent=s)
-      status.textContent=[data.analysis_method!=='none' && (data.cached?'Cached · ':'')+data.analysis_method.replaceAll('_',' '),data.message,...data.notes||[]].filter(Boolean).join('\n')
-      data.resources.forEach(r=>card(r,data.id))
-      if(data.alternatives?.length){
-        add(results,'h2','Possible alternatives')
-        data.alternatives.forEach(r=>card(r,data.id))
-      }
-    }catch(e){status.textContent=e.message}
-    finally{controls.forEach(c=>c.disabled=false)}
-  }
+  form.onsubmit=e=>{e.preventDefault();run()}
+  mode(draft.mode==='text'?'text':'url')
+  if(sessionStorage.job)run(sessionStorage.job)
 }
-if(typeof document!=='undefined') mount()
+function directory(trending){
+  add(main,'h1',trending?'Trending on SkipComent':'Explore resources')
+  add(main,'p',trending?'Based on recent activity here.':'Publisher links reviewed by SkipComent.')
+  const bar=add(main,'div','','row filters')
+  const query=field(bar,'Search tools, features or domains')
+  let page=0,view='grid',timeout,epoch=0
+  const reset=()=>{page=0;draw()}
+  const group=select(bar,'Category',['All categories',...categories],reset)
+  const initial=new URLSearchParams(location.search).get('category')
+  if(categories.includes(initial))group.value=initial
+  const prices=select(bar,'Pricing',['Any pricing','Free','Free option','Free and paid','Unknown'],reset)
+  const platforms=select(bar,'Platform',['All platforms',...new Set(catalog.flatMap(r=>r.platforms))],reset)
+  const sort=select(bar,'Sort by',['Alphabetical','Recently discovered','Most saved','Most visited','Trending'],reset)
+  if(trending){
+    sort.value='Trending';sort.hidden=true
+    const range=select(bar,'Period',['Today','This week','This month'],async()=>{
+      const seq=++epoch
+      try{
+        const response=await request('directory?days='+[1,7,30][range.selectedIndex])
+        if(seq===epoch){catalog=response.resources;reset()}
+      }catch(e){notify(e.message)}
+    })
+    range.selectedIndex=1
+  }
+  btn(bar,'List view',b=>{view=view==='grid'?'list':'grid';b.textContent=view==='grid'?'List view':'Grid view';b.setAttribute('aria-label',b.textContent);draw()})
+  const output=add(main,'section')
+  const label=add(output,'p');label.setAttribute('role','status')
+  const body=add(output,'div')
+  function draw(){
+    body.replaceChildren()
+    const q=query.value.toLowerCase().trim()
+    let rows=catalog.filter(r=>[r.name,r.id,r.description,...r.tags].join(' ').toLowerCase().includes(q)&&(!group.selectedIndex||r.category===group.value)&&(!prices.selectedIndex||(r.pricing||'Unknown')===prices.value)&&(!platforms.selectedIndex||r.platforms.includes(platforms.value)))
+    const key=[null,'discovered','saves','clicks','trend'][sort.selectedIndex]
+    rows.sort((a,b)=>(key&&b[key]-a[key])||a.name.localeCompare(b.name))
+    let fallback=false
+    if(key==='trend'){
+      const ranked=rows.filter(r=>r.trend>0)
+      if(ranked.length)rows=ranked
+      else fallback=true
+    }
+    label.textContent=fallback?'Not enough activity yet. Showing curated resources.':rows.length+' resources'
+    if(!rows.length)label.textContent='No results. Try another search or filter.'
+    clearTimeout(timeout)
+    if(q.length>=3&&rows.length===1)timeout=setTimeout(()=>event(rows[0],'search'),1000)
+    cards(body,rows.slice(page*12,page*12+12),view)
+    if(rows.length>12){
+      const controls=add(body,'div','','row section')
+      btn(controls,'Previous',()=>{page--;draw()}).disabled=!page
+      add(controls,'span',(page+1)+' / '+Math.ceil(rows.length/12))
+      btn(controls,'Next',()=>{page++;draw()}).disabled=(page+1)*12>=rows.length
+    }
+  }
+  query.oninput=reset;draw()
+}
+function report(r,id){
+  const d=modal('Review this match')
+  const choice=select(d,'Feedback',['Correct','Incorrect','Wrong website','Resource missing','Broken link','Suggest correction'])
+  const suggestion=field(d,'Suggested resource name (optional)');suggestion.maxLength=240
+  const error=add(d,'p')
+  btn(d,'Send feedback',async()=>{
+    try{
+      await post('feedback',{resource_id:r.id,result_id:id,reason:choice.value.toLowerCase(),suggestion:suggestion.value})
+      d.close();notify('Feedback saved for review.')
+    }catch(e){error.textContent=e.message}
+  },'primary')
+}
+async function copy(url){
+  try{await navigator.clipboard.writeText(url);notify('Link copied')}
+  catch{const f=field(modal('Copy link'),'Link',url);f.readOnly=true;f.select()}
+}
+function resource(r,result){
+  const article=add(main,'article')
+  identity(article,r,true)
+  add(article,'p',r.description)
+  add(article,'small',[r.category,...r.platforms,r.pricing].filter(Boolean).join(' · '))
+  if(result){
+    add(article,'strong',r.confidence_label+' · '+r.confidence_score+'/100 evidence score')
+    const why=add(article,'details');why.open=true
+    add(why,'summary','Why this matched')
+    const list=add(why,'ul')
+    r.evidence.forEach(x=>add(list,'li',x))
+    add(why,'small','Evidence scores are not probabilities.')
+  }else add(article,'p','Features · '+r.tags.join(' · '))
+  const row=add(article,'div','','row')
+  const visit=link(row,'Visit website ↗',r.official_url,'primary button')
+  visit.target='_blank';visit.rel='noreferrer noopener';visit.onclick=()=>event(r,'click')
+  btn(row,'Copy link',()=>copy(r.official_url));saveButton(row,r)
+  btn(row,'Share',async()=>{
+    const url=location.origin+'/resource/'+r.slug
+    if(!navigator.share)return copy(url)
+    try{await navigator.share({title:r.name,url})}catch(e){if(e.name!=='AbortError')await copy(url)}
+  })
+  if(result)btn(row,'Report or confirm',()=>report(r,result.id))
+  if(r.repository)link(row,'GitHub repository',r.repository,'button')
+  add(article,'small',r.verification+' · Catalogue review '+r.reviewed)
+}
+function related(items){
+  const rows=catalog.filter(x=>!items.some(y=>y.id===x.id)&&items.some(y=>y.category===x.category||y.tags.filter(t=>x.tags.includes(t)).length>=2))
+  const free=rows.filter(r=>r.pricing==='Free')
+  if(rows.length)cards(section('Similar tools'),rows.slice(0,4))
+  if(free.length)cards(section('Free alternatives'),free.slice(0,2))
+}
+async function results(id){
+  main.className='detail'
+  const data=await request('results/'+id)
+  link(main,'← New search','/','more').onclick=()=>sessionStorage.removeItem('draft')
+  const origin=sessionStorage['source:'+id]||''
+  const note=add(main,'div','','notice')
+  add(note,'strong',data.analysis_method.replaceAll('_',' '))
+  if(origin&&data.source_platform==='upload'||origin&&data.source_platform==='text')add(note,'small','Original link kept for reference only · '+origin)
+  for(const message of [data.message,...data.notes].filter(Boolean))add(note,'p',message)
+  btn(note,'Add information',()=>{
+    sessionStorage.draft=JSON.stringify({url:origin,text:sessionStorage['context:'+id]||'',mode:'text'})
+    location.assign('/')
+  })
+  const all=data.resources
+  if(all.length)add(main,'h2',all.length===1?'Identified resource':'Identified resources')
+  for(const r of all){
+    resource(r,data);state.history=[r.id,...state.history.filter(k=>k!==r.id)].slice(0,24)
+    event(r,'discover',id)
+  }
+  if(all.length)persist()
+  if(data.alternatives.length){
+    add(main,'h2','Possible matches','section')
+    for(const r of data.alternatives)resource(r,data)
+  }
+  related(all)
+}
+function collection(old){
+  const d=modal(old?'Rename collection':'New collection')
+  const name=field(d,'Collection name',old||'');name.maxLength=40
+  const message=add(d,'p')
+  btn(d,'Save',()=>{
+    const key=name.value.trim()
+    if(!key||state.collections.includes(key)||state.collections.length>=40&&!old)return message.textContent='Use a new name. Up to 40 collections.'
+    if(old){
+      state.collections[state.collections.indexOf(old)]=key
+      for(const id in state.saved)if(state.saved[id]===old)state.saved[id]=key
+    }else state.collections.push(key)
+    persist();d.close();saved()
+  },'primary')
+}
+function saved(){
+  main.replaceChildren()
+  const row=add(main,'div','','split')
+  add(row,'h1','Saved resources')
+  btn(row,'New collection',()=>collection())
+  add(main,'p',signed?'Synced with your account':'Stored on this browser')
+  for(const group of ['',...state.collections]){
+    const items=catalog.filter(r=>state.saved[r.id]===group)
+    if(!items.length&&!group&&Object.keys(state.saved).length)continue
+    const s=section(group||'Saved')
+    if(group){
+      const bar=add(s,'div','','row')
+      btn(bar,'Rename',()=>collection(group))
+      btn(bar,'Delete collection',()=>{
+        if(!confirm('Delete this collection? Its resources will stay saved.'))return
+        state.collections=state.collections.filter(x=>x!==group)
+        for(const k in state.saved)if(state.saved[k]===group)state.saved[k]=''
+        persist();saved()
+      })
+    }
+    if(!items.length)link(s,'Find resources to save →','/explore','more')
+    cards(s,items,'grid',(a,r)=>{
+      const move=select(a,'Move '+r.name,['Unfiled',...state.collections],()=>{
+        state.saved[r.id]=move.selectedIndex?move.value:''
+        persist();saved()
+      })
+      move.selectedIndex=state.collections.indexOf(group)+1
+    })
+  }
+  const recent=state.history.map(k=>catalog.find(r=>r.id===k)).filter(Boolean)
+  if(recent.length)cards(section('Recent discoveries'),recent)
+}
+async function init(){
+  main=$('#main');main.replaceChildren()
+  const path=location.pathname
+  const theme=mode=>{
+    localStorage.theme=mode;document.documentElement.dataset.theme=mode
+    $('#theme').replaceChildren(icon(mode))
+  }
+  theme(localStorage.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))
+  $('#theme').onclick=()=>theme(localStorage.theme==='dark'?'light':'dark')
+  document.querySelectorAll('nav a').forEach((a,i)=>{
+    a.prepend(icon(['explore','trend','bookmark'][i]))
+    if(path===a.pathname)a.setAttribute('aria-current','page')
+  })
+  $('#privacy').onclick=()=>{
+    const d=modal('Privacy & history')
+    add(d,'p','Only upload media you have permission to process. Temporary files are deleted after processing. Results expire after one hour by default. Recent discoveries store resource IDs only.')
+    btn(d,'Clear history and analysis data',async()=>{
+      await post('clear',{});sessionStorage.clear();state.history=[];persist();await sync;location.assign('/')
+    })
+    btn(d,'Delete library and activity',async()=>{
+      if(!confirm('Remove all saved items, collections, results and history?'))return
+      await post('clear',{});if(signed)await post('account/delete',{})
+      localStorage.clear();sessionStorage.clear();location.assign('/')
+    })
+  }
+  if(path==='/share'){
+    const params=new URLSearchParams(location.search)
+    const url=params.get('url')||params.get('text')?.match(/https:\/\/[^\s]+/)?.[0]
+    if(url)sessionStorage.draft=JSON.stringify({url})
+    history.replaceState(null,'','/')
+  }
+  const directoryData=await request('directory')
+  catalog=directoryData.resources;categories=directoryData.categories
+  await account()
+  if(path==='/explore'||path==='/trending')directory(path==='/trending')
+  else if(path.startsWith('/results/'))await results(path.slice(9))
+  else if(path==='/saved')saved()
+  else if(path.startsWith('/resource/')){
+    main.className='detail'
+    const r=catalog.find(x=>x.slug===path.slice(10));resource(r);related([r])
+  }else home()
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
+}
+if(browser)init().catch(e=>{add(main,'p',e.message);link(main,'Return home','/','button')})
