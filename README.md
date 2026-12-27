@@ -2,6 +2,8 @@
 
 Skip the comment. Get the link.
 
+**Phase 3** — [Discovery prototype, setup, evidence and launch gates](docs/phase3.md) · [Sources](research/discovery-sources.md) · [Costs](docs/discovery-costs.md). Current local test: 96 listings; live API refresh blocked.
+
 **Phase 2** — [Current setup, benchmarks, API changes and limitations](docs/phase2.md). The earlier Phase 1 evaluation follows for context.
 
 **Phase 1 verdict — CONDITIONAL GO for an authorized-upload pilot.** The paste-only product is unproven. No public Instagram or YouTube video ingestion is enabled. The ten genuine small screenshot previews all produced abstentions. In a separate controlled test the tuned local pipeline matched 16 of 19 positive media cases. See the [benchmark](docs/benchmark.md) before interpreting those results.
@@ -10,7 +12,7 @@ Skip the comment. Get the link.
 
 From the repository root, run `./Launch.command` or open it in Finder. Open [SkipComent](http://127.0.0.1:8787) and keep Terminal open. Stop with Control-C. No Docker, accounts, external keys or paid services needed. Try **Text** with “Try gamma.app and figma.com”, or **Video** with the locally generated `.local/samples/0.mp4` after running the checks. For clearer OCR install Tesseract. The local word matcher is deliberately limited.
 
-The development sandbox denied TCP bind and Chromium startup. The live Python handler and JavaScript request client were exercised with a socket pair, including actual image and video submissions. No browser rendering, localhost listener, external search, live direct file download, named speech or semantic vision success is claimed.
+During Phase 1 the development sandbox denied TCP bind and Chromium startup. In Phase 3 the listener on 8790 and browser UI were verified. The live Python handler and JavaScript request client were exercised with a socket pair, including actual image and video submissions. No browser rendering, localhost listener, external search, live direct file download, named speech or semantic vision success is claimed.
 
 ## Fresh macOS Apple Silicon setup
 

@@ -23,7 +23,9 @@
 
 # Phase 3
 - [x] Audit existing phases and rerun 20 baseline tests
-- [ ] Source research, discovery adapters and persistent synchronization
-- [ ] Resource verification, review queue, indexed search and ranking
-- [ ] Integrate public discovery, categories and alternatives
-- [ ] Test real and synthetic data, security, performance and readiness
+- [x] Source research, five adapters and persistent synchronization (live API DNS blocked)
+- [x] Registry identity, review queue, indexed search and provisional ranking
+- [x] Integrate directory, category routes and related listings
+- [x] Test 96 listings, synthetic scale, security and readiness
+- [ ] Validate 200 real resources and five functioning live sources
+- [ ] Production revalidation, cross-source dedup, moderation, quotas and real video accuracy
