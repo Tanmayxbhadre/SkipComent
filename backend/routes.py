@@ -2,7 +2,7 @@ from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 from html import escape
 import json,os,re,time
-from . import db,activity
+from . import db,activity,directory
 
 STATIC={'style.css':'text/css','app.js':'text/javascript','mark.svg':'image/svg+xml','sw.js':'text/javascript','manifest.webmanifest':'application/manifest+json'}
 STATIC.update({f"geist-{weight}.woff2":"font/woff2" for weight in [400,500,600,700]})
@@ -10,6 +10,11 @@ def page(path,port):
     url=urlsplit(path)
     route=url.path
     root=os.getenv('SITE_URL','http://127.0.0.1:'+str(port)).rstrip('/')
+    if route=='/api/discovery':
+        return 200,directory.query(parse_qs(url.query))
+    if route.startswith('/api/discovered/'):
+        item=directory.get(route.removeprefix('/api/discovered/'),slug=True)
+        return (200,item) if item else (404,{'message':'Resource unavailable'})
     if route=='/api/directory':
         days=int(parse_qs(url.query).get('days',['7'])[0])
         if days not in (1,7,30):
@@ -20,23 +25,35 @@ def page(path,port):
     if route=='/robots.txt':
         return 200,('User-agent: *\nDisallow: /api/\nDisallow: /saved\nDisallow: /results/\nDisallow: /auth/\nSitemap: '+root+'/sitemap.xml\n').encode(),'text/plain'
     if route=='/sitemap.xml':
-        paths=['/','/explore','/trending']+['/resource/'+s for s in db.SLUGS]
+        paths=['/','/explore','/trending']
+        with db.connection() as c:
+            paths+=['/resource/'+s for s, in c.execute("SELECT slug FROM discovery_records WHERE status='verified' ORDER BY slug LIMIT 40000")]
+        for slug,category in directory.CATEGORY.items():
+            if directory.query({'category':[category],'limit':['1']})['total']:paths.append('/trending/'+slug)
         return 200,('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+escape(root+p)+'</loc></url>' for p in paths)+'</urlset>').encode(),'application/xml'
-    public=route in ('/','/explore','/trending')
-    title={'/':'SkipComent — Skip the comment. Get the link.','/explore':'Explore apps and tools · SkipComent','/trending':'Trending on SkipComent'}.get(route,'Private workspace · SkipComent')
+    public=route in ('/','/explore','/trending') or route.removeprefix('/trending/') in directory.CATEGORY and route.startswith('/trending/')
+    title={'/':'SkipComent — Skip the comment. Get the link.','/explore':'Explore apps and tools · SkipComent','/trending':'Internet trends · SkipComent'}.get(route,'Private workspace · SkipComent')
     description='Find the websites, apps and tools you see in videos.'
     structured=''
     fallback=''
-    if route.startswith('/resource/') and route[10:] in db.SLUGS:
-        r=db.CAT[db.SLUGS[route[10:]]]
+    if route.startswith('/resource/') and (r:=directory.get(route[10:],slug=True)):
         public=True
         title=r['name']+' · '+r['category']+' | SkipComent'
         description=r['description']
         info={'@context':'https://schema.org','@type':'WebPage','name':r['name'],'url':root+route,'description':description,'about':{'@type':'Thing','name':r['name'],'url':r['official_url']}}
         structured='<script type="application/ld+json">'+json.dumps(info).replace('<','\\u003c')+'</script>'
-        fallback=f"""<h1>{escape(r['name'])}</h1><p>{escape(description)}</p><a href="{r['official_url']}">Official website</a>"""
+        fallback=f"""<h1>{escape(r['name'])}</h1><p>{escape(description)}</p><a href="{escape(r['official_url'])}">Official website</a>"""
     elif not public and route not in ('/saved','/share','/auth/callback') and not re.fullmatch(r'/results/[0-9a-f]{32}',route):
         return None
+    if route.startswith('/trending/') and route.removeprefix('/trending/') in directory.CATEGORY:
+        category=directory.CATEGORY[route.removeprefix('/trending/')]
+        title=category+' trends · SkipComent'
+        description='Explore '+category.lower()+' and observed source rankings.'
+        records=directory.query({'category':[category],'limit':['12'],'sort':['trend']})
+        public=bool(records['total'])
+        fallback='<h1>'+escape(title)+'</h1><p>'+escape(description)+'</p><ul>'+''.join('<li><a href="/resource/'+escape(r['slug'])+'">'+escape(r['name'])+'</a></li>' for r in records['resources'])+'</ul>'
+    if url.query:
+        public=False
     meta='<title>'+escape(title)+'</title><meta name="description" content="'+escape(description)+'">'
     if public:
         meta+=f'<link rel="canonical" href="{escape(root+route)}"><meta property="og:url" content="{escape(root+route)}"><meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(description)}"><meta property="og:type" content="website"><meta property="og:image" content="{escape(root)}/mark.svg">'+structured

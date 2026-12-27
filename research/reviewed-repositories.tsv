@@ -1,0 +1,40 @@
+pallets/flask	Python framework for web applications.	python
+encode/httpx	HTTP client library for Python.	python
+astral-sh/ruff	Rust-based formatter and linter for Python code.	python|rust
+django/django	Python web application framework.	python
+pydantic/pydantic	Validation library based on Python type annotations.	python
+psf/requests	HTTP request library for Python.	python
+fastapi/fastapi	Python framework for creating web APIs.	python
+astral-sh/uv	Python dependency and project management tool.	python|rust
+pytest-dev/pytest	Framework for writing and running Python tests.	python
+sveltejs/svelte	Web development framework and compiler.	javascript
+streamlit/streamlit	Framework for interactive data applications.	python
+vuejs/core	Framework for building web user interfaces.	javascript
+vitejs/vite	Development server and build tooling for frontend projects.	javascript
+numpy/numpy	Python library for numerical computing.	python
+pandas-dev/pandas	Python tools for manipulating and analysing structured data.	python
+pola-rs/polars	Rust-powered dataframe processing engine.	rust|data
+lucide-icons/lucide	Community-developed icon library.	design|icons
+shadcn-ui/ui	Reusable accessible UI component collection.	design|javascript
+react/react	Library for building web and native interfaces.	javascript
+microsoft/TypeScript	Typed language compiling to JavaScript.	javascript
+denoland/deno	Runtime for JavaScript and TypeScript.	javascript
+vercel/next.js	Web framework built around React.	javascript
+tailwindlabs/tailwindcss	CSS tools for utility-based interface styling.	css|design
+oven-sh/bun	JavaScript runtime with build and package tools.	javascript
+godotengine/godot	Engine for creating 2D and 3D games.	game development
+bevyengine/bevy	Game engine implemented in Rust.	game development|rust
+home-assistant/core	Software for controlling connected home devices locally.	automation
+immich-app/immich	Self-hosted photo and video management software.	photo
+prisma/orm	Database object-relational mapping toolkit for TypeScript.	database|javascript
+expressjs/express	Web server framework for Node.js.	javascript
+phaserjs/phaser	HTML5 game creation framework.	game development|javascript
+jellyfin/jellyfin	Server software for organising and streaming media.	media
+n8n-io/n8n	Workflow automation platform with a visual editor.	automation
+langchain-ai/langchain	Framework for developing AI agents.	ai
+open-webui/open-webui	Interface for interacting with language models.	ai
+ollama/ollama	Tools for running language models locally.	ai
+ggml-org/llama.cpp	C and C++ tools for running language model inference.	ai|cpp
+huggingface/transformers	Library for working with pretrained machine learning models.	ai|python
+apache/airflow	Tools for defining and scheduling workflows.	automation
+Comfy-Org/ComfyUI	Node-based interface and backend for diffusion model workflows.	ai|design

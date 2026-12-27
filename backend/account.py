@@ -28,12 +28,13 @@ def call(path,method='GET',body=None,token=None):
         c.close()
 
 def validate(library):
+    from . import directory
     saved,groups,history=(library[k] for k in ('saved','collections','history'))
     if not isinstance(saved,dict) or not isinstance(groups,list) or not isinstance(history,list):
         raise ValueError
     if len(groups)>40 or len(history)>24 or not all(isinstance(g,str) and 0<len(g)<=40 for g in groups):
         raise ValueError
-    if not all(k in db.CAT and (v=='' or v in groups) for k,v in saved.items()) or not all(k in db.CAT for k in history):
+    if not all((k in db.CAT or directory.get(k) is not None) and (v=='' or v in groups) for k,v in saved.items()) or not all(k in db.CAT for k in history):
         raise ValueError
     return dict(saved=saved,collections=groups,history=history)
 

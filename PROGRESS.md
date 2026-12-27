@@ -20,3 +20,10 @@
 - [x] Add first-party trends, saves, collections and optional auth
 - [x] Mobile, SEO and PWA
 - [x] Security checks, regression benchmarks and readiness review
+
+# Phase 3
+- [x] Audit existing phases and rerun 20 baseline tests
+- [ ] Source research, discovery adapters and persistent synchronization
+- [ ] Resource verification, review queue, indexed search and ranking
+- [ ] Integrate public discovery, categories and alternatives
+- [ ] Test real and synthetic data, security, performance and readiness

@@ -95,6 +95,7 @@ function persist(){
   }
 }
 function event(r,action,result_id){
+  if(r.id.startsWith('ext-'))return
   post('event',{resource_id:r.id,action,result_id}).catch(()=>{})
 }
 function toggle(r,b){
@@ -141,7 +142,7 @@ function home(){
   const recent=state.history.map(id=>catalog.find(r=>r.id===id)).filter(Boolean)
   if(recent.length)cards(section('Recently discovered','/saved'),recent.slice(0,3))
   const hot=catalog.filter(r=>r.trend).sort((a,b)=>b.trend-a.trend)
-  cards(section(hot.length?'Trending on SkipComent':'Curated picks',hot.length?'/trending':'/explore'),hot.length?hot.slice(0,3):picks().slice(0,3))
+  cards(section(hot.length?'Trending on SkipComent':'Curated picks',hot.length?'/trending?scope=local':'/explore'),hot.length?hot.slice(0,3):picks().slice(0,3))
   const row=add(section('Browse categories'), 'div','','row')
   for(const k of ['AI Tools','Developer Tools','Design','Games','Student Resources','Open Source'])
     link(row,k,'/explore?category='+encodeURIComponent(k),'button chip')
@@ -314,6 +315,63 @@ function directory(trending){
   }
   query.oninput=reset;draw()
 }
+function internetDirectory(trending){
+  const params=new URLSearchParams(location.search)
+  add(main,'h1',trending?'Internet trends':'Explore resources')
+  add(main,'p',trending?'Recent positions from publisher and registry sources. Rankings are not global popularity measurements.':'Browse curated resources and verified registry listings.')
+  const links=add(main,'div','','row')
+  link(links,trending?'Trending on SkipComent':'Curated directory',trending?'/trending?scope=local':'/explore?scope=local','button')
+  if(trending)for(const [slug,name] of Object.entries({'ai':'AI tools','development':'Development','games':'Games','apps':'Apps','websites':'Websites','open-source':'Open source','design':'Design','education':'Education'}))link(links,name,'/trending/'+slug,'button chip')
+  const bar=add(main,'div','','row filters')
+  let page=0,epoch=0,timer,view='grid'
+  const reset=()=>{page=0;draw()}
+  const q=field(bar,'Search tools, features or domains',params.get('q')||'')
+  q.oninput=()=>{clearTimeout(timer);timer=setTimeout(reset,250)}
+  const group=select(bar,'Category',['All categories',...new Set([...categories,'Applications'])],reset)
+  const categoryMap={'ai':'AI Tools','development':'Developer Tools','games':'Games','apps':'Applications','websites':'Websites','open-source':'Open Source','design':'Design','education':'Education'}
+  const initial=params.get('category')||categoryMap[location.pathname.split('/')[2]]
+  if(initial&&[...group.options].some(x=>x.value===initial))group.value=initial
+  const source=select(bar,'Source',['All sources','curated','github','npm','pypi','huggingface','hackernews'],reset)
+  const pricing=select(bar,'Pricing',['Any pricing','Free','Free option','Free and paid','Unknown'],reset)
+  const platform=select(bar,'Platform',['All platforms',...new Set(catalog.flatMap(r=>r.platforms))],reset)
+  const sort=select(bar,'Sort by',['Relevance','Alphabetical','Recently discovered','Internet rank'],reset)
+  sort.selectedIndex=trending?3:0
+  const range=select(bar,'Period',['Today','This week','This month'],reset);range.selectedIndex=1
+  range.hidden=!trending
+  btn(bar,'List view',b=>{view=view==='grid'?'list':'grid';b.textContent=view==='grid'?'List view':'Grid view';draw()})
+  const output=add(main,'section')
+  const status=add(output,'p');status.setAttribute('role','status')
+  const body=add(output,'div'),sourceState=add(output,'details')
+  async function draw(){
+    const seq=++epoch
+    status.textContent='Loading resources…'
+    const p=new URLSearchParams({q:q.value,sort:['relevance','name','new','trend'][sort.selectedIndex],days:[1,7,30][range.selectedIndex],limit:12,offset:page*12})
+    for(const [key,el] of Object.entries({category:group,source,pricing,platform}))if(el.selectedIndex)p.set(key,el.value)
+    try{
+      const data=await request('discovery?'+p)
+      if(seq!==epoch)return
+      body.replaceChildren();sourceState.replaceChildren()
+      status.textContent=data.total?data.total+' resources':'No results. Try another search or filter.'
+      if(trending&&!data.resources.some(r=>r.external_rank!==null))status.textContent='Not enough activity yet. No observed source ranks in this selection; showing unranked resources.'
+      cards(body,data.resources,view,(a,r)=>{
+        const e=r.source_evidence||[]
+        add(a,'small',e.length?e.map(x=>x.source+(x.position?' · position '+x.position:'')+(x.metric?' · '+x.value+' '+x.metric:'')+(x.stale?' · older observation':'')).join(' / '):'Curated · no external rank')
+        const row=add(a,'div','','row')
+        const visit=link(row,'Visit ↗',r.official_url,'button');visit.target='_blank';visit.rel='noopener noreferrer'
+        btn(row,'Copy link',()=>copy(r.official_url))
+      })
+      if(data.total>12){
+        const controls=add(body,'div','','row section')
+        btn(controls,'Previous',()=>{page--;draw()}).disabled=!page
+        add(controls,'span',(page+1)+' / '+Math.ceil(data.total/12))
+        btn(controls,'Next',()=>{page++;draw()}).disabled=(page+1)*12>=data.total
+      }
+      add(sourceState,'summary','Source refresh status')
+      for(const x of data.sources)add(sourceState,'p',x.source+' · '+(x.last_success?'Last successful refresh '+new Date(x.last_success*1000).toLocaleString():'No completed live refresh')+(x.error?' · Last attempt failed':''))
+    }catch(e){if(seq===epoch){status.textContent=e.message;body.replaceChildren();btn(body,'Retry',draw)}}
+  }
+  draw()
+}
 function report(r,id){
   const d=modal('Review this match')
   const choice=select(d,'Feedback',['Correct','Incorrect','Wrong website','Resource missing','Broken link','Suggest correction'])
@@ -402,7 +460,10 @@ function collection(old){
     persist();d.close();saved()
   },'primary')
 }
-function saved(){
+async function saved(){
+  const missing=Object.keys(state.saved).filter(id=>!catalog.some(r=>r.id===id)&&id.startsWith('ext-'))
+  const loaded=await Promise.all(missing.map(id=>request('discovered/'+id).catch(()=>null)))
+  catalog.push(...loaded.filter(Boolean))
   main.replaceChildren()
   const row=add(main,'div','','split')
   add(row,'h1','Saved resources')
@@ -469,12 +530,20 @@ async function init(){
   catalog=directoryData.resources;categories=directoryData.categories
   if(typeof account==='function')await account()
   else $('#login').onclick=()=>notify('Guest mode. Your saves stay in this browser.')
-  if(path==='/explore'||path==='/trending')directory(path==='/trending')
+  if(path==='/explore'||path==='/trending'||path.startsWith('/trending/')){
+    if(new URLSearchParams(location.search).get('scope')==='local')directory(path==='/trending')
+    else internetDirectory(path.startsWith('/trending'))
+  }
   else if(path.startsWith('/results/'))await results(path.slice(9))
   else if(path==='/saved')saved()
   else if(path.startsWith('/resource/')){
     main.className='detail'
-    const r=catalog.find(x=>x.slug===path.slice(10));resource(r);related([r])
+    const r=catalog.find(x=>x.slug===path.slice(10))||await request('discovered/'+path.slice(10));resource(r)
+    if(r.id.startsWith('ext-')){
+      const alternatives=await request('discovery?'+new URLSearchParams({category:r.category,q:r.tags.slice(0,3).join(' '),limit:8,sort:'relevance'}))
+      const matches=alternatives.resources.filter(x=>x.id!==r.id).slice(0,4)
+      if(matches.length)cards(section('Related listings'),matches)
+    }else related([r])
   }else home()
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 }

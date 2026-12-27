@@ -50,9 +50,9 @@ def connection():
 def setup():
     with connection() as c:
         version=c.execute('PRAGMA user_version').fetchone()[0]
-        if version>2:
+        if version>3:
             raise RuntimeError('Newer database version')
-        for n in range(version+1,3):
+        for n in range(version+1,4):
             c.executescript('BEGIN;'+Path(f'backend/{n:03}.sql').read_text()+'COMMIT;')
         c.executemany('INSERT OR IGNORE INTO categories VALUES(?)',[(x,) for x in CATEGORIES])
         for key,r in CAT.items():
@@ -65,10 +65,17 @@ def setup():
             if key in CAT and alias not in CAT[key]['aliases']:
                 CAT[key]['aliases'].append(alias)
         c.execute("DELETE FROM jobs WHERE status!='completed'")
+    from .discovery import seed
+    seed()
     purge()
 
 def purge():
     with connection() as c:
+        now=time.time()
+        c.execute('DELETE FROM metric_days WHERE day<?',(int(now//86400)-90,))
+        c.execute('DELETE FROM sync_runs WHERE started<?',(now-90*86400,))
+        c.execute('DELETE FROM verification_history WHERE checked<?',(now-90*86400,))
+        c.execute('DELETE FROM discovery_review WHERE updated<?',(now-30*86400,))
         c.execute('DELETE FROM events WHERE at<?',(time.time()-62*86400,))
         c.execute('DELETE FROM jobs WHERE expires<?',(time.time(),))
         c.execute('DELETE FROM sources WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE source=digest)')

@@ -242,6 +242,13 @@ class Handler(BaseHTTPRequestHandler):
 def start():
     server=ThreadingHTTPServer(('127.0.0.1',PORT),Handler)
     db.setup()
+    from . import discovery
+    def sync():
+        while True:
+            discovery.tick()
+            time.sleep(60)
+    if os.getenv('DISCOVERY_SOURCES'):
+        threading.Thread(target=sync,daemon=True).start()
     for folder in db.BASE.glob('media-*'):
         if folder.is_dir() and not folder.is_symlink():
             shutil.rmtree(folder)
