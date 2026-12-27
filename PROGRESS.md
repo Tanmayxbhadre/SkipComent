@@ -16,7 +16,7 @@
 - [x] Fix matching, media coverage and privacy issues
 - [x] Migrate resource and activity storage, expand catalogue
 - [x] Improve context, evidence, cancellation and recovery
-- [ ] Redesign home, results, directory and details
-- [ ] Add first-party trends, saves, collections and optional auth
-- [ ] Mobile, SEO and PWA
+- [x] Redesign home, results, directory and details
+- [x] Add first-party trends, saves, collections and optional auth
+- [x] Mobile, SEO and PWA
 - [ ] Security checks, regression benchmarks and readiness review

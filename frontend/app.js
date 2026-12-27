@@ -448,7 +448,8 @@ async function init(){
   }
   const directoryData=await request('directory')
   catalog=directoryData.resources;categories=directoryData.categories
-  await account()
+  if(typeof account==='function')await account()
+  else $('#login').onclick=()=>notify('Guest mode. Your saves stay in this browser.')
   if(path==='/explore'||path==='/trending')directory(path==='/trending')
   else if(path.startsWith('/results/'))await results(path.slice(9))
   else if(path==='/saved')saved()
@@ -459,3 +460,56 @@ async function init(){
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 }
 if(browser)init().catch(e=>{add(main,'p',e.message);link(main,'Return home','/','button')})
+async function account(){
+  const login=$('#login')
+  let status
+  try{
+    if(location.pathname==='/auth/callback'){
+      const code=new URLSearchParams(location.search).get('code')
+      history.replaceState(null,'','/')
+      await post('account/callback',{code})
+      location.replace('/saved');return
+    }
+    status=await request('account/status')
+  }catch(e){
+    login.onclick=()=>notify(e.message)
+    notify('Account unavailable. Guest mode is active.');return
+  }
+  if(status.authenticated){
+    signed=true
+    state=status.library||{saved:{},history:[],collections:[]}
+    login.textContent='Account'
+  }
+  login.onclick=()=>{
+    const d=modal(signed?'Account':'Sign in')
+    if(!status.enabled){
+      add(d,'p','Account sync is not configured on this installation. You can still analyse, save and organise resources locally.')
+      return
+    }
+    if(signed){
+      const guest=read(localStorage,'library',null)
+      if(guest&&Object.keys(guest.saved).length)btn(d,'Import browser saves',async()=>{
+        const merged={...guest.saved,...state.saved}
+        const groups=[...new Set([...state.collections,...guest.collections])]
+        if(groups.length>40)return add(d,'p','Reduce the number of collections before importing.')
+        await post('account/sync',{library:{...state,saved:merged,collections:groups}})
+        localStorage.removeItem('library');location.reload()
+      })
+      btn(d,'Sign out',async()=>{await sync;await post('account/logout',{});sessionStorage.clear();localStorage.removeItem('visitor');location.assign('/')})
+      return
+    }
+    const message=add(d,'p')
+    const action=(label,fn)=>btn(d,label,async b=>{
+      b.disabled=true
+      try{await fn()}catch(e){message.textContent=e.message}finally{b.disabled=false}
+    })
+    action('Continue with Google',async()=>location.assign((await post('account/google',{})).url))
+    const email=field(d,'Email address');email.type='email';email.autocomplete='email'
+    action('Email me a code',async()=>{
+      await post('account/email',{email:email.value})
+      message.textContent='Enter the code sent to your inbox.'
+      const code=field(d,'One-time code');code.inputMode='numeric';code.autocomplete='one-time-code'
+      action('Verify code',async()=>{await post('account/verify',{code:code.value});location.assign('/saved')})
+    })
+  }
+}

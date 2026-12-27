@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from . import db,media,providers,recognition,verify,routes
+from . import db,media,providers,recognition,verify,routes,account
 
 os.umask(0o077)
 if Path('.env').exists() and os.getenv("LINKLENS_TEST")!="1":
@@ -130,6 +130,8 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self,status,data,mime='application/json'):
         raw=data if isinstance(data,bytes) else json.dumps(data).encode()
         self.send_response(status)
+        if getattr(self,'session_cookie',None):
+            self.send_header('Set-Cookie',self.session_cookie)
         self.send_header('Content-Type',mime+'; charset=utf-8')
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('Cache-Control','no-store')
@@ -155,6 +157,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid():
             return self.reply(403,{})
         try:
+            if self.path=='/api/account/status':
+                try:
+                    return self.reply(*account.handle(self,'status',{}))
+                except Exception:
+                    return self.reply(503,{'message':'Library service unavailable.'})
             page=routes.page(self.path,PORT)
             if page:
                 return self.reply(*page)
@@ -190,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             size=int(self.headers['Content-Length'])
             match=re.fullmatch('/api/analyze/(image|video|url|text)',self.path)
-            if not match and self.path not in ('/api/feedback','/api/clear','/api/event','/api/cancel'):
+            if not match and not self.path.startswith('/api/account/') and self.path not in ('/api/feedback','/api/clear','/api/event','/api/cancel'):
                 return self.reply(404,{})
             kind=match[1] if match else 'feedback'
             if not 0<size<=({'image':8*1024**2,'video':providers.MAX}.get(kind,24000)):
@@ -205,6 +212,11 @@ class Handler(BaseHTTPRequestHandler):
                 result=submit(kind,data,unquote(self.headers.get('X-Context','')),self.user())
             else:
                 d=json.loads(data)
+                if self.path.startswith('/api/account/'):
+                    try:
+                        return self.reply(*account.handle(self,self.path.split('/')[-1],d))
+                    except Exception:
+                        return self.reply(400,{'message':'Account request failed. Check setup or try a new code.'})
                 result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],visitor=self.user())
             self.reply(*result)
         except (ValueError,KeyError,TypeError,RecursionError):

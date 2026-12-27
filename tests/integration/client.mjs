@@ -1,4 +1,4 @@
-import {analyse} from '../../frontend/app.js'
+import {analyse,request} from '../../frontend/app.js'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import assert from 'node:assert/strict'
@@ -20,8 +20,8 @@ try {
   assert.equal((await check('url','https://www.instagram.com/reel/ABC1234/')).status,'needs_input')
   assert.equal((await check('text','a private download')).resources.length,0)
   assert.equal((await fetch('/api/resources/gamma.app')).status,200)
-  const feedback=await fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result_id:a.id,resource_id:'gamma.app',correct:true})})
-  assert.equal(feedback.status,200)
+  const feedback=await request('feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result_id:a.id,resource_id:'gamma.app',correct:true})})
+  assert.equal(feedback.saved,true)
   if(process.argv[2]){
     const image=new Blob([readFileSync(process.argv[2])],{type:'image/png'})
     assert.ok((await check('image',image)).resources.length)
