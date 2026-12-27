@@ -4,7 +4,7 @@ from html import escape
 import json,os,re,time
 from . import db,activity
 
-STATIC={'style.css':'text/css','app.js':'text/javascript','account.js':'text/javascript','mark.svg':'image/svg+xml','sw.js':'text/javascript','manifest.webmanifest':'application/manifest+json'}
+STATIC={'style.css':'text/css','app.js':'text/javascript','mark.svg':'image/svg+xml','sw.js':'text/javascript','manifest.webmanifest':'application/manifest+json'}
 STATIC.update({f"geist-{weight}.woff2":"font/woff2" for weight in [400,500,600,700]})
 def page(path,port):
     url=urlsplit(path)

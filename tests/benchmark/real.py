@@ -5,12 +5,15 @@ from backend import db,app
 os.environ.update(OCR='template',BRAVE_KEY='',VISION_MODEL='')
 folder=Path('tests/benchmark')
 rows=[]
+baseline=json.loads((folder/'real-results.json').read_text())['rows']
 with tempfile.TemporaryDirectory() as tmp:
     db.FILE=Path(tmp)/'real.sqlite'
     db.setup()
     for i,item in enumerate(json.loads((folder/'screenshots.json').read_text())):
         file=Path('.local/real')/f'{i}.png'
         data=file.read_bytes()
+        if hashlib.sha256(data).hexdigest()!=baseline[i]['sha256']:
+            raise ValueError(f'Source preview {i} differs from baseline')
         t=time.perf_counter()
         _,start=app.submit('image',data)
         job=start['job_id']
@@ -24,4 +27,4 @@ with tempfile.TemporaryDirectory() as tmp:
     app.POOL.shutdown()
 stats=dict(exact=sum(x['expected']==x['predicted'] for x in rows),returned=sum(len(x['predicted']) for x in rows),top3=sum(x['expected'][0] in x['top3'] for x in rows),mean=statistics.mean(x['seconds'] for x in rows),p95=max(x['seconds'] for x in rows))
 print(stats)
-(folder/'real-results.json').write_text(json.dumps(dict(stats=stats,rows=rows),indent=2)+'\n')
+(folder/'real-results-phase2.json').write_text(json.dumps(dict(stats=stats,rows=rows),indent=2)+'\n')

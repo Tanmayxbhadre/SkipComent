@@ -1,0 +1,111 @@
+{
+  "stats": {
+    "exact": 0,
+    "returned": 0,
+    "top3": 0,
+    "mean": 0.154787,
+    "p95": 0.17615
+  },
+  "rows": [
+    {
+      "index": 0,
+      "sha256": "0a3ed9d8df4f4685ec5df63004cb8c21d36e54158c44f376aa3edeb3e5279512",
+      "expected": [
+        "https://code.visualstudio.com"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.17615
+    },
+    {
+      "index": 1,
+      "sha256": "337fc68d929e6131a3f024d4c3a435f30d24e16a2caac3647baab04b9f0be512",
+      "expected": [
+        "https://code.visualstudio.com"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.14948
+    },
+    {
+      "index": 2,
+      "sha256": "2e5a80c2ef26cecb5f4e7f4e25c6096204441d46c71433c0159eb132e655a953",
+      "expected": [
+        "https://code.visualstudio.com"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.14966
+    },
+    {
+      "index": 3,
+      "sha256": "2562f12e1d4eee8d411f14106b32a5311328c247a1995dbe062458d46e4aab11",
+      "expected": [
+        "https://code.visualstudio.com"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.17549
+    },
+    {
+      "index": 4,
+      "sha256": "4a9262e65af760a01790e2d9ad543b43a92a7d1d3ca99af0f773ba6bc5e5aec8",
+      "expected": [
+        "https://www.vim.org"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.14893
+    },
+    {
+      "index": 5,
+      "sha256": "9a1f9ee7c19b7c35bcd526f753f518c9c9dd439ff12e80165f331a3e9a7b6341",
+      "expected": [
+        "https://www.vim.org"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.14953
+    },
+    {
+      "index": 6,
+      "sha256": "ef4c4f9292b031509ebbba367243bbc8ef3d19b26844a63e5e9655f5f422f144",
+      "expected": [
+        "https://www.vim.org"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.14955
+    },
+    {
+      "index": 7,
+      "sha256": "b74b5da3350994c5d066e86e213a41e37e523ba43c4c94d95899f8615ac67428",
+      "expected": [
+        "https://www.vim.org"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.14963
+    },
+    {
+      "index": 8,
+      "sha256": "c615dd28c11ab28288e9e28d330b96a2f501fdd28566ace807b59903a3c4fc41",
+      "expected": [
+        "https://www.python.org"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.15024
+    },
+    {
+      "index": 9,
+      "sha256": "10bfb89b7982acd3cb5da15a55d4b98ef907ff34d253c416d15d57ca40b3a157",
+      "expected": [
+        "https://git-scm.com"
+      ],
+      "predicted": [],
+      "top3": [],
+      "seconds": 0.14921
+    }
+  ]
+}

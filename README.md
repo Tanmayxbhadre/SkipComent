@@ -1,12 +1,14 @@
-# SkipComent · LinkLens
+# SkipComent
 
-Saw it online? Find it here.
+Skip the comment. Get the link.
+
+**Phase 2** — [Current setup, benchmarks, API changes and limitations](docs/phase2.md). The earlier Phase 1 evaluation follows for context.
 
 **Phase 1 verdict — CONDITIONAL GO for an authorized-upload pilot.** The paste-only product is unproven. No public Instagram or YouTube video ingestion is enabled. The ten genuine small screenshot previews all produced abstentions. In a separate controlled test the tuned local pipeline matched 16 of 19 positive media cases. See the [benchmark](docs/benchmark.md) before interpreting those results.
 
 ## Run on this Mac
 
-From the repository root, run `./Launch.command` or open it in Finder. Open [LinkLens](http://127.0.0.1:8787) and keep Terminal open. Stop with Control-C. No Docker, accounts, external keys or paid services needed. Try **Text** with “Try gamma.app and figma.com”, or **Video** with the locally generated `.local/samples/0.mp4` after running the checks. For clearer OCR install Tesseract. The local word matcher is deliberately limited.
+From the repository root, run `./Launch.command` or open it in Finder. Open [SkipComent](http://127.0.0.1:8787) and keep Terminal open. Stop with Control-C. No Docker, accounts, external keys or paid services needed. Try **Text** with “Try gamma.app and figma.com”, or **Video** with the locally generated `.local/samples/0.mp4` after running the checks. For clearer OCR install Tesseract. The local word matcher is deliberately limited.
 
 The development sandbox denied TCP bind and Chromium startup. The live Python handler and JavaScript request client were exercised with a socket pair, including actual image and video submissions. No browser rendering, localhost listener, external search, live direct file download, named speech or semantic vision success is claimed.
 
@@ -34,10 +36,10 @@ Node 22.13+ or the tested Node 25.9 is needed only for integration tests. Run fr
 ```sh
 ./scripts/check.sh
 . scripts/python.sh
-LINKLENS_TEST=1 "$PYTHON" -m tests.benchmark.run
+LINKLENS_TEST=1 "$PYTHON" -m tests.benchmark.run -phase2
 ```
 
-The second command sequence regenerates results.json. It uses a temporary database, local templates, no remote AI and no search. See tests/benchmark/truth.json for labels, generate.py for the ten terminal screens and demos, and routes.json for citations. The independent real screenshot run uses `LINKLENS_TEST=1 "$PYTHON" -m tests.benchmark.real` with corresponding authorized PNG previews in .local/real/0.png through 9.png. Previews are not distributed. Match SHA-256 in real-results.json to compare identical inputs. Re-running with different previews changes the experiment.
+The second command sequence regenerates results-phase2.json. It uses a temporary database, local templates, no remote AI and no search. See tests/benchmark/truth.json for labels, generate.py for the ten terminal screens and demos, and routes.json for citations. The independent real screenshot run uses `LINKLENS_TEST=1 "$PYTHON" -m tests.benchmark.real` with corresponding authorized PNG previews in .local/real/0.png through 9.png. Previews are not distributed. Match SHA-256 in real-results.json to compare identical inputs. Re-running with different previews changes the experiment.
 
 ## Project map
 
