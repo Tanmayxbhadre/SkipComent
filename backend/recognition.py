@@ -9,6 +9,7 @@ def suspicious(raw):
 
 def normalize(s):
     s=re.sub(r'\s+(dot|डॉट)\s+','.',s.casefold())
+    s=re.sub(r'\b(?:comment|reply|dm)\s+(?:with\s+)?[\x22\x27]?\w+[\x22\x27]?\s+(?:and|for|to|below|karo)\b',' ',s)
     s=re.sub(r'\S+@\S+|\b\d{7,}\b|https?://[^\s/]+@\S+',' ',s)
     # Ignore brand names embedded in another site's URL path.
     s=re.sub(r'https?://([^/\s?#]+)[^\s]*',r' \1 ',s)

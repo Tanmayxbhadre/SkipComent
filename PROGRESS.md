@@ -10,3 +10,13 @@
 - [ ] Validate creator-authorized originals, full-size screenshots and multilingual narration on unseen material.
 - [ ] Verify a permitted live direct host and credentialed search with separate authorization.
 - [ ] Secure a permitted social ingestion route before a URL-first launch.
+
+# Phase 2
+- [x] Audit Phase 1 and identify test limitations
+- [ ] Fix matching, media coverage and privacy issues
+- [ ] Migrate resource and activity storage, expand catalogue
+- [ ] Improve context, evidence, cancellation and recovery
+- [ ] Redesign home, results, directory and details
+- [ ] Add first-party trends, saves, collections and optional auth
+- [ ] Mobile, SEO and PWA
+- [ ] Security checks, regression benchmarks and readiness review

@@ -1,5 +1,6 @@
 import json, math, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from . import providers
 
 def run(args,timeout=20,logs=False):
@@ -62,7 +63,7 @@ def extract(data,video,stage,notes):
             raise ValueError
         ff=['ffmpeg','-nostdin','-hide_banner','-threads','2','-max_pixels','12000000',*opts]
         scale="scale='min(1440,iw)':'min(1440,ih)':force_original_aspect_ratio=decrease"
-        select=f"select='isnan(prev_selected_t)+gte(t-prev_selected_t,{max(.8,duration/10)})+gt(scene,0.28)*gte(t-prev_selected_t,0.3)'," if video else ''
+        select=f"select='isnan(prev_selected_t)+gte(t-prev_selected_t,{max(.8,duration/10)})+gt(scene,0.28)*gte(t-prev_selected_t,{max(.3,duration/17)})'," if video else ''
         log=run(ff+['-an','-sn','-t','90','-vf',select+scale+',format=gray,showinfo','-fps_mode','vfr','-frames:v','18' if video else '1',str(root/'%03d.pgm')],logs=True)
         stamps=[float(x) for x in re.findall(r'pts_time:\s*([\d.e+-]+)',log)]
         stage('Recognising visual elements')
@@ -83,10 +84,17 @@ def extract(data,video,stage,notes):
             raise ValueError
         if len(unique)>10:
             unique=[unique[round(i*(len(unique)-1)/9)] for i in range(10)]
-        kind,texts=read_words([p for p,_ in unique],notes)
+        has_audio=video and any(s['codec_type']=='audio' for s in streams)
+        def audio_track():
+            audio=root/'sound.wav'
+            run(ff+['-vn','-t','90','-ac','1','-ar','16000',audio])
+            return audio
+        with ThreadPoolExecutor(1) as pool:
+            future=pool.submit(audio_track) if has_audio and os.getenv('SPEECH')!='off' else None
+            kind,texts=read_words([p for p,_ in unique],notes)
         for (p,t),words in zip(unique,texts):
             signals.append((kind,words,t))
-        if os.getenv('VISION_MODEL'):
+        if os.getenv('VISION_MODEL') and not any(known in word.casefold() for word in texts for known in providers.CAT):
             for p,t in unique[:2]:
                 try:
                     image=p.with_suffix('.jpg')
@@ -95,11 +103,10 @@ def extract(data,video,stage,notes):
                 except Exception:
                     notes.append('Local vision model unavailable.')
                     break
-        if video and any(s['codec_type']=='audio' for s in streams):
+        if has_audio:
             stage('Analysing speech')
             try:
-                audio=root/'sound.wav'
-                run(ff+['-vn','-t','90','-ac','1','-ar','16000',audio])
+                audio=future.result() if future else None
                 if os.getenv('SPEECH')=='off':
                     notes.append('Speech disabled.')
                 else:
