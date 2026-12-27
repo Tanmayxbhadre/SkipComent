@@ -1,6 +1,7 @@
 import re
 from difflib import SequenceMatcher
 from .db import CAT,public
+from .context import expand
 
 FAIL="We couldn't confidently identify this resource. Upload a clearer screenshot or provide additional information."
 DOMAIN=re.compile(r'(?<![\w.-])(?:[a-z0-9-]+\.)+[a-z]{2,24}(?![\w-]|\.\w)')
@@ -20,10 +21,10 @@ def contains(text,term):
 
 def rank(signals,verified=()):
     rows=[]
+    prepared=[(source,normalize(raw[:12000]),t) for source,raw,t in signals]
     for key,item in CAT.items():
         proof=[]; types=set(); moments=[]; features=set()
-        for source,raw,t in signals:
-            s=normalize(raw)
+        for source,s,t in prepared:
             if source in ('speech','description'):
                 s=re.sub(r'\b(?:not|isn.t|except|unlike|instead of)\s+(?:the )?[\w.-]+',' ',s)
             domains=DOMAIN.findall(s)
@@ -32,7 +33,8 @@ def rank(signals,verified=()):
             hit=any(contains(words,x) for x in item['aliases'] if '.' not in x)
             # Dotted product names that aren't hostnames, e.g. Node.js
             hit=hit or any('.' in x and contains(s,x) for x in item['aliases'])
-            clues={f for f in item['features'] if contains(words,f)}
+            semantic=words+' '+expand(words)
+            clues={f for f in item['features'] if contains(semantic,f)}
             if source!='vision':
                 features.update(clues)
             near=False
@@ -42,14 +44,14 @@ def rank(signals,verified=()):
                 continue
             stamp='' if t is None else f' at {int(t//60):02}:{t%60:04.1f}'
             kind='domain' if has_domain else 'similar spelling' if near else 'name'
-            if source in ('vision','template'):
-                kind='visual suggestion' if source=='vision' else 'word shape'
-            if source not in types:
+            if source in ('vision','logo','interface','template'):
+                kind='visual suggestion' if source in ('vision','logo','interface') else 'word shape'
+            if source not in types or (kind=='domain' and kind not in types):
                 proof.append(f'{source} · {kind} · {key if has_domain else item["name"]}'+stamp)
             if t is not None:
                 moments.append(t)
             types.add(source)
-            if source not in ('vision','template'):
+            if source not in ('vision','logo','interface','template'):
                 types.add(kind)
         f=len(features)
         if f:
@@ -58,11 +60,11 @@ def rank(signals,verified=()):
             score=96
         elif 'name' in types:
             score=78 if 'speech' in types and not types.intersection({'OCR','description'}) else 83
-            if key in ('git-scm.com','curl.se','www.ruby-lang.org','ruby-lang.org','python.org','gamma.app','notion.com','brew.sh','jqlang.org') and not f and types=={'description','name'}:
+            if key in ('linear.app','signal.org','postman.com','curl.se','git-scm.com','www.ruby-lang.org','ruby-lang.org','python.org','gamma.app','notion.com','brew.sh','jqlang.org') and not f and types=={'description','name'}:
                 score=58
         elif 'template' in types:
             score=72
-        elif 'similar spelling' in types or 'vision' in types:
+        elif 'similar spelling' in types or types.intersection({'vision','logo','interface'}):
             score=52
         elif f>=2:
             score=49+min(15,3*f)
@@ -87,5 +89,7 @@ def rank(signals,verified=()):
             if row['evidence'][0].startswith('description ') and ' · domain · ' not in row['evidence'][0]:
                 row.update(confidence_score=min(row['confidence_score'],65),confidence_label='Possible match')
                 row['evidence'].append('Context only, not corroborated by media')
+    for row in rows:
+        row['match_type']='identified' if row['confidence_score']>=70 else 'possible'
     rows.sort(key=lambda r:(-r['confidence_score'],r['name']))
     return [r for r in rows if r['confidence_score']>=70],[r for r in rows if r['confidence_score']<70][:4]

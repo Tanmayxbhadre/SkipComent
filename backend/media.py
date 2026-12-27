@@ -49,7 +49,10 @@ def extract(data,video,stage,notes):
         src=root/'input'
         src.write_bytes(data)
         opts=['-protocol_whitelist','file','-max_alloc','67108864','-f',fmt,'-i',str(src)]
-        meta=json.loads(run(['ffprobe','-v','error',*opts,'-show_entries','format=duration:stream=codec_type,width,height,codec_name','-of','json'],8))
+        meta=json.loads(run(['ffprobe','-v','error',*opts,'-show_entries','format=duration:format_tags=title,description,comment,synopsis,keywords:stream=codec_type,width,height,codec_name','-of','json'],8))
+        for name,value in meta.get('format',{}).get('tags',{}).items():
+            if isinstance(value,str):
+                signals.append(('metadata',value[:1500],None))
         streams=meta['streams']
         v=next(s for s in streams if s['codec_type']=='video')
         if len(streams)>6 or not 0<v['width']*v['height']<=12000000 or max(v['width'],v['height'])>6000:
@@ -99,7 +102,7 @@ def extract(data,video,stage,notes):
                 try:
                     image=p.with_suffix('.jpg')
                     run(['ffmpeg','-v','error','-i',p,image])
-                    signals.append(('vision',providers.vision(image),t))
+                    signals.extend((k,v,t) for k,v in providers.vision(image).items() if v)
                 except Exception:
                     notes.append('Local vision model unavailable.')
                     break

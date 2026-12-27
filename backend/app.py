@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from . import db,media,providers,recognition
+from . import db,media,providers,recognition,verify
 
 os.umask(0o077)
 if Path('.env').exists() and os.getenv("LINKLENS_TEST")!="1":
@@ -30,7 +30,7 @@ def process(job,kind,platform,data,context):
         method={'text':'user_description','url':'approved_direct_video','image':'user_uploaded_screenshot','video':'user_uploaded_video'}[kind]
         if kind=='url':
             data=providers.download(data)
-        stage('Extracting available information')
+        stage('Analysing video' if kind in ('url','video') else 'Reading available information')
         if kind!='text':
             signals=media.extract(data,kind!='image',stage,notes)
             if not signals and not context:
@@ -39,10 +39,13 @@ def process(job,kind,platform,data,context):
             signals.append(('description',context,None))
         if any(recognition.suspicious(raw) for _,raw,_ in signals):
             notes.append('Unreviewed or suspicious address detected. Only reviewed publisher links are shown.')
+        stage("Detecting websites and applications")
         hits,options=recognition.rank(signals)
-        if os.getenv('BRAVE_KEY') and (hits or options):
+        if os.getenv('BRAVE_KEY') and (options or any(r['confidence_score']<90 for r in hits)):
             stage('Searching the internet')
             try:
+                with db.connection() as c:
+                    c.execute("INSERT INTO usage VALUES(?,'brave',1,0.005)",(job,))
                 verified=providers.search(hits+options)
                 hits,options=recognition.rank(signals,verified)
                 with db.connection() as c:
@@ -53,14 +56,26 @@ def process(job,kind,platform,data,context):
         for r in hits+options:
             if r['official_url']!=db.CAT[r['id']]['official_url'] or urlsplit(r['official_url']).scheme!='https':
                 raise ValueError
-        db.finish(job,dict(id=job,status='completed',source_platform=platform,analysis_method=method,notes=notes,
+        if os.getenv('VERIFY_LINKS')=='1':
+            for r in hits[:3]:
+                status=verify.check(r['id'])
+                r['verification']='Publisher reachable' if 200<=status<300 else 'Live destination unconfirmed'
+        stage('Preparing results')
+        with db.connection() as c:
+            estimate=c.execute('SELECT coalesce(sum(estimated_usd),0) FROM usage WHERE job=?',(job,)).fetchone()[0]
+        db.finish(job,dict(estimated_api_usd=estimate,id=job,status='completed',source_platform=platform,analysis_method=method,notes=notes,
                            resources=hits,alternatives=options,message='' if hits else recognition.FAIL))
+    except InterruptedError:
+        pass
     except Exception:
-        db.stage(job,FALLBACK if kind=='url' else 'Unable to process input. Check format, size, duration and installed tools.','failed')
+        try:
+            db.stage(job,FALLBACK if kind=='url' else 'Unable to process input. Check format, size, duration and installed tools.','failed')
+        except InterruptedError:
+            pass
     finally:
         SLOTS.release()
 
-def submit(kind,body,context=''):
+def submit(kind,body,context='',visitor='local'):
     if not isinstance(context,str) or len(context)>3000:
         raise ValueError
     platform='upload'
@@ -76,27 +91,28 @@ def submit(kind,body,context=''):
     else:
         media.format_of(body,kind=='video')
     settings=[os.getenv(k) for k in ('OCR','OCR_LANG','VISION_MODEL','SPEECH','SPEECH_MODEL','LANGUAGE_HINT')]
-    digest=hashlib.sha256(json.dumps(['v2',kind,context,settings,bool(os.getenv('BRAVE_KEY'))]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
+    digest=hashlib.sha256(json.dumps(['phase2',visitor,kind,context,settings,bool(os.getenv('BRAVE_KEY'))]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
     now=time.time()
     with LOCK,db.connection() as c:
         c.execute('BEGIN IMMEDIATE')
-        row=c.execute("SELECT id,status FROM jobs WHERE source=? AND status!='failed' AND expires>? ORDER BY created DESC LIMIT 1",(digest,now)).fetchone()
+        row=c.execute("SELECT id,status FROM jobs WHERE source=? AND status IN ('queued','running','completed') AND expires>? ORDER BY created DESC LIMIT 1",(digest,now)).fetchone()
         if row:
             return 200,dict(job_id=row[0],status=row[1],cached=row[1]=='completed')
         job=secrets.token_hex(16)
         c.execute('INSERT OR IGNORE INTO sources VALUES(?,?,?)',(digest,platform,now))
         c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?)',(job,digest,'queued','Waiting for worker',now,now+max(900,min(86400,int(os.getenv('TTL_SECONDS','3600'))))))
+        c.execute('INSERT INTO owners VALUES(?,?)',(job,visitor))
         if not SLOTS.acquire(False):
             c.rollback()
             return 503,{'message':'Queue full. Try again shortly.'}
     POOL.submit(process,job,kind,platform,body,context)
     return 202,dict(job_id=job,status='queued',cached=False)
 
-def lookup(kind,key):
+def lookup(kind,key,visitor='local'):
     if kind=='resources' and key in db.CAT:
         return 200,db.public(db.CAT[key])
     with db.connection() as c:
-        row=c.execute('SELECT status,stage FROM jobs WHERE id=? AND expires>?',(key,time.time())).fetchone()
+        row=c.execute('SELECT status,stage FROM jobs JOIN owners ON id=job WHERE id=? AND expires>? AND visitor=?',(key,time.time(),visitor)).fetchone()
         if row and kind=='jobs':
             return 200,dict(status=row[0],stage=row[1],result_id=key if row[0]=='completed' else None)
         if row and kind=='results' and row[0]=='completed':

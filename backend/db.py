@@ -75,10 +75,13 @@ def purge():
 
 def stage(job,label,status='running'):
     with connection() as c:
-        c.execute('UPDATE jobs SET stage=?,status=? WHERE id=?',(label,status,job))
+        if not c.execute("UPDATE jobs SET stage=?,status=? WHERE id=? AND status IN ('running','queued')",(label,status,job)).rowcount:
+            raise InterruptedError
 
 def finish(job,data):
     with connection() as c:
+        if not c.execute("UPDATE jobs SET stage='Preparing results' WHERE id=? AND status='running'",(job,)).rowcount:
+            return
         c.execute('INSERT INTO results VALUES(?,?)',(job,json.dumps(data)))
         for item in data['resources']+data['alternatives']:
             c.executemany('INSERT INTO evidence VALUES(?,?,?)',[(job,item['id'],s) for s in item['evidence']])
