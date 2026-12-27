@@ -1,0 +1,72 @@
+[
+  {
+    "post": "visual studio code - How do I AUTOMATICALLY hide side bar and panel when I minimize(reduced size) vscode - Stack Overflow (https://stackoverflow.com/questions/68660740/how-do-i-automatically-hide-side-bar-and-panel-when-i-minimizereduced-size-vsc)",
+    "url": "https://i.sstatic.net/JzGzR.png",
+    "truth": [
+      "https://code.visualstudio.com"
+    ]
+  },
+  {
+    "post": "vscode debugger - Where is the debug toolbar in VS Code? - Stack Overflow (https://stackoverflow.com/questions/72084924/where-is-the-debug-toolbar-in-vs-code)",
+    "url": "https://i.sstatic.net/Y7LnQsx7.png",
+    "truth": [
+      "https://code.visualstudio.com"
+    ]
+  },
+  {
+    "post": "Line and column bar is disappeared in VS Code - Stack Overflow (https://stackoverflow.com/questions/66061647/line-and-column-bar-is-disappeared-in-vs-code)",
+    "url": "https://i.sstatic.net/t0Ado.jpg",
+    "truth": [
+      "https://code.visualstudio.com"
+    ]
+  },
+  {
+    "post": "visual studio code - I deleted the bottom bar VScode which shows the errors, how can I restore it? - Stack Overflow (https://stackoverflow.com/questions/65846585/i-deleted-the-bottom-bar-vscode-which-shows-the-errors-how-can-i-restore-it)",
+    "url": "https://i.sstatic.net/J5rWm.jpg",
+    "truth": [
+      "https://code.visualstudio.com"
+    ]
+  },
+  {
+    "post": "Automatically change interface colors for normal(visual) vs input mode - Vi and Vim Stack Exchange (https://vi.stackexchange.com/questions/12013/automatically-change-interface-colors-for-normalvisual-vs-input-mode)",
+    "url": "https://i.sstatic.net/k0zJC.png",
+    "truth": [
+      "https://www.vim.org"
+    ]
+  },
+  {
+    "post": "argument list - How to force Vim to delete all the [No Name] buffers? - Vi and Vim Stack Exchange (https://vi.stackexchange.com/questions/43386/how-to-force-vim-to-delete-all-the-no-name-buffers)",
+    "url": "https://i.sstatic.net/rAy6E.png",
+    "truth": [
+      "https://www.vim.org"
+    ]
+  },
+  {
+    "post": "Help navigating help files - Vi and Vim Stack Exchange (https://vi.stackexchange.com/questions/24556/help-navigating-help-files)",
+    "url": "https://i.sstatic.net/KjkjB.png",
+    "truth": [
+      "https://www.vim.org"
+    ]
+  },
+  {
+    "post": "vimrc - How to turn on airline theme's background in vim? - Vi and Vim Stack Exchange (https://vi.stackexchange.com/questions/22601/how-to-turn-on-airline-themes-background-in-vim)",
+    "url": "https://i.sstatic.net/4rXnP.png",
+    "truth": [
+      "https://www.vim.org"
+    ]
+  },
+  {
+    "post": "python - IDLE autocomplete in a new file do not work - Stack Overflow (https://stackoverflow.com/questions/50835342/idle-autocomplete-in-a-new-file-do-not-work)",
+    "url": "https://i.sstatic.net/kveED.png",
+    "truth": [
+      "https://www.python.org"
+    ]
+  },
+  {
+    "post": "git reflog - Restore changes that were overwritten by git pull - Stack Overflow (https://stackoverflow.com/questions/14886140/restore-changes-that-were-overwritten-by-git-pull)",
+    "url": "https://i.sstatic.net/bPlGA.png",
+    "truth": [
+      "https://git-scm.com"
+    ]
+  }
+]

@@ -1,0 +1,18 @@
+# Discovery market • 27 December 2026
+
+Desk review of first-party pages, extension listings and source repositories. Features are vendor claims, not tests. Prices are USD where published. Unknown means no reliable rate established in this review. Links in the first column are the sources. Limitations and opportunities are engineering assessments.
+
+|Product and source|Offer and economics|Strength|Gap or technical constraint|Opportunity|
+|---|---|---|---|---|
+|[Reeldex](https://github.com/imsayanpaul/Reeldex)|DM a Reel, transcribe, extract tools and links, ask questions across saves. Source available, hosted price unknown|Closest overlap, searchable personal archive|Instagram handoff and speech coverage matter. No verified domain accuracy benchmark found|Show frame evidence and abstain on silent ambiguous demos|
+|[FindThatThing](https://findthatthing.shop/about)|Free India shopping finder from pasted or messaged Reels, links to sellers|Minimal input, purchase intent|Retail listings can have multiple merchants. Digital publisher identity is a different problem|Resolve software to canonical publisher pages|
+|[Manychat](https://manychat.com/pricing)|Creator comment automation and DMs. Free tier shows 25 active contacts, paid tiers scale with contacts|Creator knows the intended link|Needs creator configuration. Private payloads aren't public information|Accept creator-approved uploads, preserve exclusive content boundaries|
+|[Google Lens](https://lens.google/)|Consumer image and region search, text recognition. No separate consumer per-query price identified|Reverse lookup for icons and screenshot crops|Visual neighbours can be clones. No timeline or narrated context from a crop|Fuse spoken names and domain text, show provenance|
+|[Link Grabber](https://chromewebstore.google.com/detail/link-grabber/caodelkhipncidmoebgbbeemedohcdma)|Browser extension enumerating page hyperlinks with filtering. No recurring price shown|Fast for links already in HTML|Can't read pixels or recover an unlinked resource|Handle address bars in screen recordings|
+|[TwelveLabs](https://www.twelvelabs.io/pricing) • [API](https://docs.twelvelabs.io/docs/guides/analyze-videos-and-images/videos)|Usage-based video understanding. Pricing page lists a $1.75/hour video input option, separate asset and model charges may apply|Time-coded entity extraction|Requires permitted input, external processing and cost control. Entity output alone doesn't establish ownership|Local first, send few frames only with permission|
+|[MomentSearch](https://github.com/dazzie/momentsearch)|Apache 2.0 self-hosted search combining CLIP frames and transcripts. Compute and hosting extra|Finds moments even without speech|Retrieves within a corpus. Indexing and media access have real costs|Use timestamps to substantiate distinct publisher matches|
+|[Perplexity](https://www.perplexity.ai/) • [plans](https://www.perplexity.ai/pro)|General AI search with sources, free and subscription access. Regional price unconfirmed|Finds candidate names from description|Search relevance alone doesn't show which tool appeared|Require evidence in the submitted material before declaring a match|
+
+## Implication
+
+The extraction idea already exists. The specific hypothesis worth testing is whether a user can recover the *right publisher* with a clear timestamp from a silent or multilingual clip. Measure against OCR alone, a Lens crop and creator-supplied truth. Wrong downloads and forced engagement both erode trust. Do not monetize rank. Validate willingness to upload a crop before investing in distribution. No market size or conversion estimates inferred.

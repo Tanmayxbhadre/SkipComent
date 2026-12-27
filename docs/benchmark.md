@@ -1,0 +1,27 @@
+# Benchmark and decision • 27 December 2026
+
+**CONDITIONAL GO** for a small opt-in upload study. The paste-any-Reel promise is not ready for launch. The current engine can join local evidence to an official catalogue, but has no general commercial social-video ingestion path and failed to identify every real thumbnail-sized screenshot.
+
+## Sample accounting
+
+No creator-authorized original social clips or paired URL/upload sets were supplied. Of the 50 requested real examples, **10 screenshots have source-based labels**. Thirty additional URL references have routing tests only. Ten authorized local video demonstrations and ten terminal renders are controlled fixtures. Do not total these as 50 genuine labeled examples. Thirteen authored descriptions are separate.
+
+|Cohort|Processed|Exact sets on positives|Correct links / returned|Top 3 any|Mean / P95 seconds|
+|---|---:|---:|---:|---:|---:|
+|15 Instagram and 15 Shorts URL references|0/30|Unknown|—|—|No analysis|
+|Real screenshot previews|10/10|0/10|0/0|0/10|0.153 / 0.175|
+|Controlled terminal renders|10/10|9/10|9/9|9/10|0.213 / 0.267|
+|Controlled video demos|10/10|7/9|12/12|7/9|0.489 / 2.691|
+|Authored text|13/13|7/7|8/8|7/7|0.026 / 0.027|
+
+- URL-only end to end was **0/30**. All returned needs_input. These are indexed third-party references with source pages in [routes.json](../tests/benchmark/routes.json), not validated availability or content. No social pages, video files, API payloads or private accounts were fetched by LinkLens. URL plus upload conversion and end-to-end accuracy remain unmeasured. No live permitted file host was configured.
+- Real screenshots are 256 px search previews from publicly posted Stack Overflow and Vi Stack Exchange questions. See [post titles, contributor pages and original image links](../tests/benchmark/screenshots.json), [contribution licensing](https://stackoverflow.com/help/licensing) and [per-input hashes and results](../tests/benchmark/real-results.json). Ground truth from question context and visual inspection before inference, four VS Code, four Vim, Python IDLE mapped to Python, and Git terminal. Parent product mapping is coarse. No user screenshots redistributed. The model saw pixels only. These images are small and biased toward development tools, so they establish a failure mode, not a population estimate.
+- Controlled media end to end was 16/19 positive cases (84.2%), or 17/20 including one correct abstention. Exact means the full set, without extras. Top-three is any correct resource among the first three including alternatives. Official URL accuracy compares each emitted link with pre-specified publisher URLs, not server uptime. Multi-resource video precision and recall were both 9/9 across four cases. A hidden heading left other visible mentions, so this is not evidence of icon recognition. Node.js was missed in both modalities. Blurred Vim was missed too.
+- False-positive rate on known negatives was 0/1 for controlled media and 0/6 for descriptions, with correct abstentions 1/1 and 6/6. No real negative cohort. The <5% goal cannot be established. With zero returned real links, real link accuracy is undefined.
+- Timing includes submission, worker, SQLite and 20 ms polling, excludes HTTP transfer, fixture generation and browser. P95 uses nearest rank. On this M2, combined controlled media mean 0.351 s, P95 0.297 s. One silent audio clip incurred model startup. Combined media cache hit rate 20/20 on immediate repeats, mean 0.59 ms. This deliberately warm test does not predict traffic. Peak RSS 35.6 MiB parent and 554.1 MiB largest child, not summed concurrent memory. Measured external API spend ₹0, local compute not priced.
+- [Labels](../tests/benchmark/truth.json) derive from the commands invoked and the authored description intent before evaluation. [Initial](../tests/benchmark/results-initial.json) exact controlled media was 6/19 and link accuracy 12/13. Tuning font sizes, word segmentation, explicit negations and contradictory context improved [development set](../tests/benchmark/results.json) results. This is resubstitution on the same cases. No evidence supports lowering 90/70/50 cutoffs. Feature-only matches remain below 70. Scores are heuristic points, not calibrated probabilities.
+- Only multilingual text was checked. The Whisper tiny model loaded and processed silence. English, Hindi, Marathi and Hinglish narration, actual code switching, icon-only UI, fast real footage, named private posts and hidden exclusive resources remain unvalidated. Apple Vision failed in sandbox and Tesseract was unavailable. These results use the limited template fallback.
+
+## Next evidence required
+
+Obtain permission and source truth for 15 Reels, 15 Shorts and 10 additional original clips, plus full-size screenshots and a representative negative set. Pair source URLs with creator-owned originals and time-stamped publisher labels recorded by two reviewers. Include negative and unknown tools outside the catalogue. Test OCR, ASR and visual inference separately, then combined, on unseen creators. Measure user willingness to upload and completion time from paste. Keep fallback conversion distinct from URL recovery. Require the requested 85% exact, 95% links, <5% false positives, typical <20 s, cached <1 s and <₹1 API spend on held-out samples before expanding. Seek a permitted ingestion route before marketing URL discovery. No Phase 2 work shipped.

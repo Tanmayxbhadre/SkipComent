@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LinkLens · Find anything you saw online</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><a class="brand" href="/"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round"><path d="M16 10l3-3a7.5 7.5 0 0 1 11 11l-4 4M20 26l-3 3A7.5 7.5 0 1 1 6 18l4-4M12 24l12-12"/></g></svg>LinkLens</a>
+<button id="theme" aria-label="Switch colour theme"></button></header>
+<main>
+<section class="hero">
+<div class="kicker">Saw it online? Find it here.</div>
+<h1>Find anything you<br>saw <em>online.</em></h1>
+<p>Identify apps, websites and tools from a clip, screenshot or description.</p>
+</section>
+<form>
+<nav aria-label="Source type">
+<button type="button" data-mode="url" aria-pressed="true">Link</button>
+<button type="button" data-mode="video">Video</button>
+<button type="button" data-mode="image">Screenshot</button>
+<button type="button" data-mode="text">Text</button>
+</nav>
+<div class="fields">
+<input type="url" id="url" placeholder="Paste a Reel, Short or video URL" aria-label="Video URL" required>
+<input type="file" hidden id="file" aria-label="Authorised media file">
+<textarea id="description" hidden rows="3" maxlength="3000" aria-label="Description"></textarea>
+<button class="primary" id="submit">Analyse <span aria-hidden="true">→</span></button>
+</div>
+<p id="hint"></p>
+</form>
+<div id="status" role="status"></div>
+<section id="results" aria-label="Analysis results"></section>
+<details><summary>What can LinkLens read?</summary>
+<p>Social links are recognised, but their videos aren't fetched. Use your own screenshots or recordings, or describe what you saw. Approved direct video hosts can be analysed when configured.</p>
+<p>Matching uses a small reviewed catalogue. Scores reflect evidence, not probability. Only submit material you have permission to process. Crop sensitive details first. Temporary media is removed after processing.</p></details>
+</main>
+<footer>LinkLens <span>Local prototype</span></footer>
+</body></html>

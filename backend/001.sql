@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS categories(name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS resources(id TEXT PRIMARY KEY,name TEXT UNIQUE,official_url TEXT UNIQUE,category TEXT REFERENCES categories,description TEXT,pricing TEXT,platforms TEXT,reviewed TEXT);
+CREATE TABLE IF NOT EXISTS aliases(alias TEXT,resource TEXT REFERENCES resources,PRIMARY KEY(alias,resource));
+CREATE TABLE IF NOT EXISTS sources(digest TEXT PRIMARY KEY,platform TEXT,created REAL);
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,source TEXT REFERENCES sources,status TEXT,stage TEXT,created REAL,expires REAL);
+CREATE INDEX IF NOT EXISTS expiry ON jobs(expires);
+CREATE INDEX IF NOT EXISTS cache ON jobs(source,status,expires);
+CREATE TABLE IF NOT EXISTS results(id TEXT PRIMARY KEY REFERENCES jobs ON DELETE CASCADE,payload TEXT);
+CREATE TABLE IF NOT EXISTS evidence(result TEXT REFERENCES results ON DELETE CASCADE,resource TEXT REFERENCES resources,detail TEXT);
+CREATE TABLE IF NOT EXISTS searches(job TEXT REFERENCES jobs ON DELETE CASCADE,provider TEXT,matched INTEGER);
+CREATE TABLE IF NOT EXISTS feedback(result TEXT REFERENCES results ON DELETE CASCADE,resource TEXT REFERENCES resources,correct INTEGER CHECK(correct IN(0,1)),PRIMARY KEY(result,resource));
+PRAGMA user_version=1;

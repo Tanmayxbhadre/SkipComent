@@ -1,0 +1,210 @@
+import hashlib,json,os,re,secrets,shutil,threading,time
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from . import db,media,providers,recognition
+
+os.umask(0o077)
+if Path('.env').exists() and os.getenv("LINKLENS_TEST")!="1":
+    for line in Path('.env').read_text().splitlines():
+        if line.strip() and not line.startswith('#') and '=' in line:
+            k,v=line.split('=',1)
+            os.environ.setdefault(k.strip(),v.strip())
+POOL=ThreadPoolExecutor(1)
+LOCK=threading.Lock()
+SLOTS=threading.BoundedSemaphore(4)
+BODIES=threading.BoundedSemaphore(3)
+REQUESTS=[]
+PORT=int(os.getenv('PORT','8787'))
+FALLBACK='URL analysis unavailable. Provide an authorised screenshot, video or description.'
+MIME={'image':{'image/jpeg','image/png','image/webp'},'video':{'video/mp4','video/webm','video/quicktime'}}
+
+def process(job,kind,platform,data,context):
+    def stage(label):
+        db.stage(job,label)
+    try:
+        stage('Reading source')
+        notes=[]
+        signals=[]
+        method={'text':'user_description','url':'approved_direct_video','image':'user_uploaded_screenshot','video':'user_uploaded_video'}[kind]
+        if kind=='url':
+            data=providers.download(data)
+        stage('Extracting available information')
+        if kind!='text':
+            signals=media.extract(data,kind!='image',stage,notes)
+            if not signals and not context:
+                raise ValueError
+        if context:
+            signals.append(('description',context,None))
+        if any(recognition.suspicious(raw) for _,raw,_ in signals):
+            notes.append('Unreviewed or suspicious address detected. Only reviewed publisher links are shown.')
+        hits,options=recognition.rank(signals)
+        if os.getenv('BRAVE_KEY') and (hits or options):
+            stage('Searching the internet')
+            try:
+                verified=providers.search(hits+options)
+                hits,options=recognition.rank(signals,verified)
+                with db.connection() as c:
+                    c.execute("INSERT INTO searches VALUES(?,'brave',?)",(job,len(verified)))
+            except Exception:
+                notes.append('Search unavailable. Used the reviewed catalogue.')
+        stage('Verifying resources')
+        for r in hits+options:
+            if r['official_url']!=db.CAT[r['id']]['official_url'] or urlsplit(r['official_url']).scheme!='https':
+                raise ValueError
+        db.finish(job,dict(id=job,status='completed',source_platform=platform,analysis_method=method,notes=notes,
+                           resources=hits,alternatives=options,message='' if hits else recognition.FAIL))
+    except Exception:
+        db.stage(job,FALLBACK if kind=='url' else 'Unable to process input. Check format, size, duration and installed tools.','failed')
+    finally:
+        SLOTS.release()
+
+def submit(kind,body,context=''):
+    if not isinstance(context,str) or len(context)>3000:
+        raise ValueError
+    platform='upload'
+    if kind=='url':
+        platform,vid,body=providers.parse(body)
+        if platform!='direct' or not providers.approved(body):
+            return 200,dict(status='needs_input',source_platform=platform,video_id=vid,analysis_method='none',message=FALLBACK,resources=[])
+    elif kind=='text':
+        if not isinstance(body,str) or not body.strip() or len(body)>5000:
+            raise ValueError
+        platform='text'
+        context=body
+    else:
+        media.format_of(body,kind=='video')
+    settings=[os.getenv(k) for k in ('OCR','OCR_LANG','VISION_MODEL','SPEECH','SPEECH_MODEL','LANGUAGE_HINT')]
+    digest=hashlib.sha256(json.dumps(['v2',kind,context,settings,bool(os.getenv('BRAVE_KEY'))]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
+    now=time.time()
+    with LOCK,db.connection() as c:
+        c.execute('BEGIN IMMEDIATE')
+        row=c.execute("SELECT id,status FROM jobs WHERE source=? AND status!='failed' AND expires>? ORDER BY created DESC LIMIT 1",(digest,now)).fetchone()
+        if row:
+            return 200,dict(job_id=row[0],status=row[1],cached=row[1]=='completed')
+        job=secrets.token_hex(16)
+        c.execute('INSERT OR IGNORE INTO sources VALUES(?,?,?)',(digest,platform,now))
+        c.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?)',(job,digest,'queued','Waiting for worker',now,now+max(900,min(86400,int(os.getenv('TTL_SECONDS','3600'))))))
+        if not SLOTS.acquire(False):
+            c.rollback()
+            return 503,{'message':'Queue full. Try again shortly.'}
+    POOL.submit(process,job,kind,platform,body,context)
+    return 202,dict(job_id=job,status='queued',cached=False)
+
+def lookup(kind,key):
+    if kind=='resources' and key in db.CAT:
+        return 200,db.public(db.CAT[key])
+    with db.connection() as c:
+        row=c.execute('SELECT status,stage FROM jobs WHERE id=? AND expires>?',(key,time.time())).fetchone()
+        if row and kind=='jobs':
+            return 200,dict(status=row[0],stage=row[1],result_id=key if row[0]=='completed' else None)
+        if row and kind=='results' and row[0]=='completed':
+            return 200,json.loads(c.execute('SELECT payload FROM results WHERE id=?',(key,)).fetchone()[0])
+    return 404,{'message':'Not found or expired.'}
+
+def feedback(d):
+    rid,key,value=d['result_id'],d['resource_id'],d['correct']
+    if type(value)!=bool or not all(isinstance(x,str) for x in [rid,key]):
+        raise ValueError
+    with db.connection() as c:
+        if not c.execute('SELECT 1 FROM evidence JOIN jobs ON result=jobs.id WHERE result=? AND resource=? AND expires>?',(rid,key,time.time())).fetchone():
+            raise ValueError
+        c.execute('INSERT OR REPLACE INTO feedback VALUES(?,?,?)',(rid,key,int(value)))
+    return 200,{'saved':True}
+
+class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(12)
+
+    def log_message(self,*args):
+        pass
+
+    def reply(self,status,data,mime='application/json'):
+        raw=data if isinstance(data,bytes) else json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header('Content-Type',mime+'; charset=utf-8')
+        self.send_header('Content-Length',str(len(raw)))
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Content-Security-Policy',"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def valid(self):
+        host=self.headers.get('Host')
+        return host in (f'127.0.0.1:{PORT}',f'localhost:{PORT}') and self.headers.get('Origin') in (None,'http://'+host)
+
+    def do_GET(self):
+        if not self.valid():
+            return self.reply(403,{})
+        files={'/':('index.html','text/html'),'/style.css':('style.css','text/css'),'/app.js':('app.js','text/javascript')}
+        if self.path in files:
+            name,mime=files[self.path]
+            return self.reply(200,Path('frontend',name).read_bytes(),mime)
+        if self.path=='/api/health':
+            return self.reply(200,dict(status='ok',catalogue=len(db.CAT),search=bool(os.getenv('BRAVE_KEY')),ffmpeg=bool(shutil.which('ffmpeg'))))
+        match=re.fullmatch('/api/(jobs|results|resources)/([a-z0-9.-]{1,100})',self.path)
+        self.reply(*(lookup(*match.groups()) if match else (404,{})))
+
+    def do_POST(self):
+        if not BODIES.acquire(False):
+            return self.reply(503,{'message':'Busy. Try again shortly.'})
+        try:
+            self.post()
+        finally:
+            BODIES.release()
+
+    def post(self):
+        try:
+            if not self.valid():
+                return self.reply(403,{})
+            with LOCK:
+                now=time.monotonic()
+                REQUESTS[:]=[t for t in REQUESTS if now-t<60]
+                if len(REQUESTS)>=30:
+                    return self.reply(429,{'message':'Please wait a minute.'})
+                REQUESTS.append(now)
+            if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length',[]))!=1:
+                raise ValueError
+            size=int(self.headers['Content-Length'])
+            match=re.fullmatch('/api/analyze/(image|video|url|text)',self.path)
+            if not match and self.path!='/api/feedback':
+                return self.reply(404,{})
+            kind=match[1] if match else 'feedback'
+            if not 0<size<=({'image':8*1024**2,'video':providers.MAX}.get(kind,24000)):
+                return self.reply(413,{'message':'Empty input or size limit exceeded.'})
+            if self.headers.get_content_type() not in MIME.get(kind,{'application/json'}):
+                raise ValueError
+            data=self.rfile.read(size)
+            if len(data)!=size:
+                raise ValueError
+            if kind in MIME:
+                from urllib.parse import unquote
+                result=submit(kind,data,unquote(self.headers.get('X-Context','')))
+            else:
+                d=json.loads(data)
+                result=feedback(d) if kind=='feedback' else submit(kind,d[kind])
+            self.reply(*result)
+        except (ValueError,KeyError,TypeError,RecursionError):
+            self.reply(400,{'message':'Check the input. Use an HTTPS video link or a supported file.'})
+        except Exception:
+            self.reply(500,{'message':'Request failed.'})
+
+def start():
+    server=ThreadingHTTPServer(('127.0.0.1',PORT),Handler)
+    db.setup()
+    for folder in db.BASE.glob('media-*'):
+        if folder.is_dir() and not folder.is_symlink():
+            shutil.rmtree(folder)
+    def cleanup():
+        while True:
+            time.sleep(60)
+            db.purge()
+    threading.Thread(target=cleanup,daemon=True).start()
+    print(f'LinkLens at http://127.0.0.1:{PORT}',flush=True)
+    server.serve_forever()
+
+if __name__=='__main__':
+    start()

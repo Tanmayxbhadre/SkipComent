@@ -1,0 +1,16 @@
+# Local security review
+
+**Use on a trusted, single-user machine only.** The standard-library HTTP server is for development. Do not bind to a public interface, tunnel it or expose it through a proxy.
+
+|Risk|Implemented|Residual exposure|
+|---|---|---|
+|Outbound requests|HTTPS only, exact operator-approved direct file hosts, ASCII host/path checks, no credentials, arbitrary queries or redirects, public IP validation, connect to resolved IPv4 with TLS hostname verification|Only approve dedicated media origins you control, never a proxy or shared arbitrary upload domain. IPv6-only hosts fail. DNS and slow peers can still occupy a worker. Add egress firewall and hard deadline before deployment|
+|Hostile media|Raw upload byte caps, signatures, explicit input demuxer, restricted protocols, video codec allowlist, dimensions, duration, timeout and limited threads. Random temporary folders cleaned on exit and startup|FFmpeg and OCR are native decoders without an OS isolation boundary. Header checks cannot guarantee safe decode. Patch and isolate with memory, disk and CPU limits before accepting untrusted public files|
+|Abuse|Loopback, exact host and browser origin, no CORS, 30 POSTs/minute per process, 3 simultaneous bodies, 4 jobs including running, socket timeouts|No user authentication or tenant isolation. Local clients can consume capacity. HTTP threads and GET requests are not globally bounded|
+|Untrusted instructions|No autonomous tools. Local vision receives a constrained prompt. Model output filtered to catalogue names. Search titles are compared as data. DOM uses textContent and fixed publisher links|A malicious screen can still create a false candidate. Review publisher domains manually. No malware scan or liveness guarantee|
+|Sensitive information|No request logs. Names, features and timestamps come from fixed vocabulary. Common emails and long numbers suppressed. No transcript, OCR text, original URL or media in database. Brave receives only selected catalogue names. Keys stay in the server configuration|Hashes may be guessable. Local model providers may keep independent logs. Crop private material before processing. No guaranteed removal of every secret from pixels. No raw input sent to a paid model by default|
+|Retention|Transient media removed by context manager even on ordinary failures. Restart cleans orphan working folders. Results, feedback and search metadata expire together after one hour by default, configurable 900–86400 seconds. Purge every minute while running and on startup|Crash residue can remain until restart. SQLite deletion is not secure erasure. Benchmark fixtures are separate, intentional test data. No training, identity collection or account access|
+
+Do not commit .env or .local. Only load trusted model weights. Opting into local Ollama assumes a trusted loopback service with cloud features disabled and an installed model. Empty MEDIA_HOSTS disables outbound file requests. Empty BRAVE_KEY disables search. Disable all optional providers before processing sensitive inputs.
+
+Checks include malformed URLs, mocked private DNS and redirect denial, source handling, spoofed hosts, bad media, cleanup, feedback, rate limits, search lookalikes and storage expiry. No external security audit or load test performed.

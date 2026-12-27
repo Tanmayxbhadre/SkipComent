@@ -1,0 +1,1010 @@
+{
+  "summary": {
+    "url": {
+      "n": 30,
+      "completed": 0,
+      "mean": 1e-05,
+      "p95": 3e-05
+    },
+    "image": {
+      "n": 10,
+      "completed": 10,
+      "mean": 0.17339,
+      "p95": 0.20297,
+      "exact": [
+        5,
+        10
+      ],
+      "correct_links": [
+        5,
+        5
+      ],
+      "top3_any": [
+        5,
+        10
+      ],
+      "false_positives": [
+        0,
+        0
+      ],
+      "abstentions": [
+        0,
+        0
+      ],
+      "multi_precision": [
+        0,
+        0
+      ],
+      "multi_recall": [
+        0,
+        0
+      ],
+      "repeats": 10,
+      "cache_mean": 0.000492
+    },
+    "video": {
+      "n": 10,
+      "completed": 10,
+      "mean": 0.42176,
+      "p95": 2.29336,
+      "exact": [
+        1,
+        9
+      ],
+      "correct_links": [
+        7,
+        8
+      ],
+      "top3_any": [
+        6,
+        9
+      ],
+      "false_positives": [
+        0,
+        1
+      ],
+      "abstentions": [
+        1,
+        1
+      ],
+      "multi_precision": [
+        5,
+        5
+      ],
+      "multi_recall": [
+        5,
+        9
+      ],
+      "repeats": 10,
+      "cache_mean": 0.000484
+    },
+    "text": {
+      "n": 13,
+      "completed": 13,
+      "mean": 0.02639,
+      "p95": 0.02694,
+      "exact": [
+        6,
+        7
+      ],
+      "correct_links": [
+        8,
+        9
+      ],
+      "top3_any": [
+        7,
+        7
+      ],
+      "false_positives": [
+        0,
+        6
+      ],
+      "abstentions": [
+        6,
+        6
+      ],
+      "multi_precision": [
+        2,
+        2
+      ],
+      "multi_recall": [
+        2,
+        2
+      ],
+      "repeats": 13,
+      "cache_mean": 0.0005053846153846154
+    },
+    "combined_media": {
+      "n": 20,
+      "completed": 20,
+      "mean": 0.29757,
+      "p95": 0.2473,
+      "exact": [
+        6,
+        19
+      ],
+      "correct_links": [
+        12,
+        13
+      ],
+      "top3_any": [
+        11,
+        19
+      ],
+      "false_positives": [
+        0,
+        1
+      ],
+      "abstentions": [
+        1,
+        1
+      ],
+      "multi_precision": [
+        5,
+        5
+      ],
+      "multi_recall": [
+        5,
+        9
+      ],
+      "repeats": 20,
+      "cache_mean": 0.000488
+    },
+    "peak_rss_bytes_macos": [
+      38010880,
+      595558400
+    ]
+  },
+  "rows": [
+    {
+      "kind": "url",
+      "index": 0,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.00015,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 1,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 1e-05,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 2,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 1e-05,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 3,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 4,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 5,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 6,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 7,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 8,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 9,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 10,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 11,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 12,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 13,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 14,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 15,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 3e-05,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 16,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 1e-05,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 17,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 18,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 19,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 20,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 21,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 22,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 23,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 24,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 25,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 26,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 27,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 28,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "url",
+      "index": 29,
+      "truth": null,
+      "status": "needs_input",
+      "seconds": 0.0,
+      "notes": [],
+      "resources": [],
+      "alternatives": []
+    },
+    {
+      "kind": "image",
+      "index": 0,
+      "truth": [
+        "https://git-scm.com"
+      ],
+      "status": "completed",
+      "seconds": 0.20297,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [
+        "https://git-scm.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00051
+    },
+    {
+      "kind": "image",
+      "index": 1,
+      "truth": [
+        "https://www.python.org"
+      ],
+      "status": "completed",
+      "seconds": 0.17541,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [
+        "https://www.python.org"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00054
+    },
+    {
+      "kind": "image",
+      "index": 2,
+      "truth": [
+        "https://www.sqlite.org"
+      ],
+      "status": "completed",
+      "seconds": 0.17776,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00052
+    },
+    {
+      "kind": "image",
+      "index": 3,
+      "truth": [
+        "https://www.vim.org"
+      ],
+      "status": "completed",
+      "seconds": 0.17308,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [
+        "https://www.vim.org"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.0005
+    },
+    {
+      "kind": "image",
+      "index": 4,
+      "truth": [
+        "https://ffmpeg.org"
+      ],
+      "status": "completed",
+      "seconds": 0.17396,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00049
+    },
+    {
+      "kind": "image",
+      "index": 5,
+      "truth": [
+        "https://curl.se"
+      ],
+      "status": "completed",
+      "seconds": 0.1738,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00047
+    },
+    {
+      "kind": "image",
+      "index": 6,
+      "truth": [
+        "https://www.openssl.org"
+      ],
+      "status": "completed",
+      "seconds": 0.15244,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00043
+    },
+    {
+      "kind": "image",
+      "index": 7,
+      "truth": [
+        "https://www.ruby-lang.org"
+      ],
+      "status": "completed",
+      "seconds": 0.17765,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [
+        "https://www.ruby-lang.org"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00051
+    },
+    {
+      "kind": "image",
+      "index": 8,
+      "truth": [
+        "https://www.perl.org"
+      ],
+      "status": "completed",
+      "seconds": 0.175,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [
+        "https://www.perl.org"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.0005
+    },
+    {
+      "kind": "image",
+      "index": 9,
+      "truth": [
+        "https://nodejs.org"
+      ],
+      "status": "completed",
+      "seconds": 0.1518,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00045
+    },
+    {
+      "kind": "video",
+      "index": 0,
+      "truth": [
+        "https://git-scm.com",
+        "https://www.sqlite.org"
+      ],
+      "status": "completed",
+      "seconds": 0.22797,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [
+        "https://git-scm.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00047
+    },
+    {
+      "kind": "video",
+      "index": 1,
+      "truth": [
+        "https://www.python.org",
+        "https://ffmpeg.org"
+      ],
+      "status": "completed",
+      "seconds": 0.2473,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [
+        "https://www.python.org"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00052
+    },
+    {
+      "kind": "video",
+      "index": 2,
+      "truth": [
+        "https://www.vim.org",
+        "https://curl.se"
+      ],
+      "status": "completed",
+      "seconds": 0.22835,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [
+        "https://www.vim.org"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00048
+    },
+    {
+      "kind": "video",
+      "index": 3,
+      "truth": [
+        "https://www.openssl.org",
+        "https://www.ruby-lang.org",
+        "https://www.perl.org"
+      ],
+      "status": "completed",
+      "seconds": 0.22572,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [
+        "https://www.perl.org",
+        "https://www.ruby-lang.org"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00048
+    },
+    {
+      "kind": "video",
+      "index": 4,
+      "truth": [
+        "https://nodejs.org"
+      ],
+      "status": "completed",
+      "seconds": 0.20264,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00046
+    },
+    {
+      "kind": "video",
+      "index": 5,
+      "truth": [
+        "https://ffmpeg.org"
+      ],
+      "status": "completed",
+      "seconds": 2.29336,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00044
+    },
+    {
+      "kind": "video",
+      "index": 6,
+      "truth": [
+        "https://www.vim.org"
+      ],
+      "status": "completed",
+      "seconds": 0.19156,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00051
+    },
+    {
+      "kind": "video",
+      "index": 7,
+      "truth": [
+        "https://git-scm.com"
+      ],
+      "status": "completed",
+      "seconds": 0.20113,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [
+        "https://git-scm.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00052
+    },
+    {
+      "kind": "video",
+      "index": 8,
+      "truth": [
+        "https://www.python.org"
+      ],
+      "status": "completed",
+      "seconds": 0.22133,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [
+        "https://www.canva.com",
+        "https://www.python.org"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.0005
+    },
+    {
+      "kind": "video",
+      "index": 9,
+      "truth": [],
+      "status": "completed",
+      "seconds": 0.17825,
+      "notes": [
+        "Limited local word matching. Only known, clearly separated names can be read.",
+        "No audio track."
+      ],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00046
+    },
+    {
+      "kind": "text",
+      "index": 0,
+      "truth": [
+        "https://gamma.app"
+      ],
+      "status": "completed",
+      "seconds": 0.02611,
+      "notes": [],
+      "resources": [
+        "https://gamma.app"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00044
+    },
+    {
+      "kind": "text",
+      "index": 1,
+      "truth": [
+        "https://www.canva.com"
+      ],
+      "status": "completed",
+      "seconds": 0.02633,
+      "notes": [],
+      "resources": [
+        "https://www.canva.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00045
+    },
+    {
+      "kind": "text",
+      "index": 2,
+      "truth": [
+        "https://www.figma.com"
+      ],
+      "status": "completed",
+      "seconds": 0.02625,
+      "notes": [],
+      "resources": [
+        "https://www.figma.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00045
+    },
+    {
+      "kind": "text",
+      "index": 3,
+      "truth": [
+        "https://github.com",
+        "https://code.visualstudio.com"
+      ],
+      "status": "completed",
+      "seconds": 0.02629,
+      "notes": [],
+      "resources": [
+        "https://github.com",
+        "https://code.visualstudio.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00041
+    },
+    {
+      "kind": "text",
+      "index": 4,
+      "truth": [],
+      "status": "completed",
+      "seconds": 0.0263,
+      "notes": [],
+      "resources": [],
+      "alternatives": [
+        "https://www.beautiful.ai",
+        "https://www.canva.com",
+        "https://gamma.app",
+        "https://www.presentations.ai"
+      ],
+      "cache_hit": true,
+      "repeat_seconds": 0.00042
+    },
+    {
+      "kind": "text",
+      "index": 5,
+      "truth": [],
+      "status": "completed",
+      "seconds": 0.02624,
+      "notes": [],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00041
+    },
+    {
+      "kind": "text",
+      "index": 6,
+      "truth": [],
+      "status": "completed",
+      "seconds": 0.02612,
+      "notes": [],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00038
+    },
+    {
+      "kind": "text",
+      "index": 7,
+      "truth": [],
+      "status": "completed",
+      "seconds": 0.02625,
+      "notes": [],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00046
+    },
+    {
+      "kind": "text",
+      "index": 8,
+      "truth": [
+        "https://www.photopea.com"
+      ],
+      "status": "completed",
+      "seconds": 0.02638,
+      "notes": [],
+      "resources": [
+        "https://www.photopea.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00051
+    },
+    {
+      "kind": "text",
+      "index": 9,
+      "truth": [
+        "https://www.notion.com"
+      ],
+      "status": "completed",
+      "seconds": 0.02652,
+      "notes": [],
+      "resources": [
+        "https://www.notion.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00059
+    },
+    {
+      "kind": "text",
+      "index": 10,
+      "truth": [
+        "https://www.figma.com"
+      ],
+      "status": "completed",
+      "seconds": 0.02654,
+      "notes": [],
+      "resources": [
+        "https://www.canva.com",
+        "https://www.figma.com"
+      ],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.0006
+    },
+    {
+      "kind": "text",
+      "index": 11,
+      "truth": [],
+      "status": "completed",
+      "seconds": 0.02681,
+      "notes": [],
+      "resources": [],
+      "alternatives": [
+        "https://www.python.org"
+      ],
+      "cache_hit": true,
+      "repeat_seconds": 0.00074
+    },
+    {
+      "kind": "text",
+      "index": 12,
+      "truth": [],
+      "status": "completed",
+      "seconds": 0.02694,
+      "notes": [],
+      "resources": [],
+      "alternatives": [],
+      "cache_hit": true,
+      "repeat_seconds": 0.00071
+    }
+  ]
+}
