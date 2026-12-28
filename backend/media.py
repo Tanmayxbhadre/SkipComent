@@ -35,6 +35,13 @@ def read_words(files,notes):
             return 'OCR',[' '.join(json.loads(x)) for x in run(['.local/ocr',*files]).splitlines()]
         except Exception:
             notes.append('Apple Vision unavailable.')
+    if Path('.local/templates-compact.jsonl').exists():
+        try:
+            texts=[' '.join(json.loads(x)) for x in run([sys.executable,'backend/words_compact.py',*files],30).splitlines()]
+            notes.append('Limited local word matching. Verify the suggested resource against the screenshot.')
+            return 'template',texts
+        except Exception:
+            notes.append('Local template matching unavailable.')
     if Path('.local/templates.npz').exists():
         notes.append('Limited local word matching. Only known, clearly separated names can be read.')
         return 'template',[' '.join(json.loads(x)) for x in run([sys.executable,'backend/words.py',*files]).splitlines()]

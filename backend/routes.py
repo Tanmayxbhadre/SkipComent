@@ -32,22 +32,22 @@ def page(path,port):
             if directory.query({'category':[category],'limit':['1']})['total']:paths.append('/trending/'+slug)
         return 200,('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+escape(root+p)+'</loc></url>' for p in paths)+'</urlset>').encode(),'application/xml'
     public=route in ('/','/explore','/trending') or route.removeprefix('/trending/') in directory.CATEGORY and route.startswith('/trending/')
-    title={'/':'SkipComent — Skip the comment. Get the link.','/explore':'Explore apps and tools · SkipComent','/trending':'Internet trends · SkipComent'}.get(route,'Private workspace · SkipComent')
+    title={'/':'SkipComment — Skip the comment. Get the link.','/explore':'Explore apps and tools · SkipComment','/trending':'Internet trends · SkipComment'}.get(route,'Private workspace · SkipComment')
     description='Find the websites, apps and tools you see in videos.'
     structured=''
     fallback=''
     if route.startswith('/resource/') and (r:=directory.get(route[10:],slug=True)):
         public=True
-        title=r['name']+' · '+r['category']+' | SkipComent'
+        title=r['name']+' · '+r['category']+' | SkipComment'
         description=r['description']
         info={'@context':'https://schema.org','@type':'WebPage','name':r['name'],'url':root+route,'description':description,'about':{'@type':'Thing','name':r['name'],'url':r['official_url']}}
         structured='<script type="application/ld+json">'+json.dumps(info).replace('<','\\u003c')+'</script>'
         fallback=f"""<h1>{escape(r['name'])}</h1><p>{escape(description)}</p><a href="{escape(r['official_url'])}">Official website</a>"""
-    elif not public and route not in ('/saved','/share','/auth/callback') and not re.fullmatch(r'/results/[0-9a-f]{32}',route):
+    elif not public and route not in ('/saved','/share','/auth/callback','/for-you','/settings','/interests','/collections') and not re.fullmatch(r'/(results/[0-9a-f]{32}|shared/[A-Za-z0-9_-]{32})',route):
         return None
     if route.startswith('/trending/') and route.removeprefix('/trending/') in directory.CATEGORY:
         category=directory.CATEGORY[route.removeprefix('/trending/')]
-        title=category+' trends · SkipComent'
+        title=category+' trends · SkipComment'
         description='Explore '+category.lower()+' and observed source rankings.'
         records=directory.query({'category':[category],'limit':['12'],'sort':['trend']})
         public=bool(records['total'])

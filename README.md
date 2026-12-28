@@ -1,4 +1,8 @@
-# SkipComent
+# SkipComment
+
+For Reel and Shorts link handling, optional YouTube metadata and regression checks, see [Reel analysis](docs/reel-analysis.md). Instagram links require a caption or authorized upload for resource identification.
+
+**Phase 4** — [Personalization setup, checklist, security and readiness](docs/phase-4-checklist.md). Run the local app with ./Launch.command. Signed-in features require Supabase configuration in .env.
 
 Skip the comment. Get the link.
 
@@ -10,7 +14,7 @@ Skip the comment. Get the link.
 
 ## Run on this Mac
 
-From the repository root, run `./Launch.command` or open it in Finder. Open [SkipComent](http://127.0.0.1:8787) and keep Terminal open. Stop with Control-C. No Docker, accounts, external keys or paid services needed. Try **Text** with “Try gamma.app and figma.com”, or **Video** with the locally generated `.local/samples/0.mp4` after running the checks. For clearer OCR install Tesseract. The local word matcher is deliberately limited.
+From the repository root, run `./Launch.command` or open it in Finder. Open [SkipComment](http://127.0.0.1:8787) and keep Terminal open. Stop with Control-C. No Docker, accounts, external keys or paid services needed. Try **Text** with “Try gamma.app and figma.com”, or **Video** with the locally generated `.local/samples/0.mp4` after running the checks. For clearer OCR install Tesseract. The local word matcher is deliberately limited.
 
 During Phase 1 the development sandbox denied TCP bind and Chromium startup. In Phase 3 the listener on 8790 and browser UI were verified. The live Python handler and JavaScript request client were exercised with a socket pair, including actual image and video submissions. No browser rendering, localhost listener, external search, live direct file download, named speech or semantic vision success is claimed.
 

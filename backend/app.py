@@ -1,9 +1,9 @@
-import hashlib,json,os,re,secrets,shutil,threading,time
+import hashlib,json,logging,os,re,secrets,shutil,threading,time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from . import db,media,providers,recognition,verify,routes,account
+from . import db,media,providers,recognition,verify,routes,account,personalize
 
 os.umask(0o077)
 if Path('.env').exists() and os.getenv("LINKLENS_TEST")!="1":
@@ -19,6 +19,8 @@ REQUESTS=[]
 PORT=int(os.getenv('PORT','8787'))
 FALLBACK='URL analysis unavailable. Provide an authorised screenshot, video or description.'
 MIME={'image':{'image/jpeg','image/png','image/webp'},'video':{'video/mp4','video/webm','video/quicktime'}}
+LOG=logging.getLogger('skipcomment')
+ANALYSIS_PROTOCOL=3
 
 def process(job,kind,platform,data,context,previous=None):
     def stage(label):
@@ -27,7 +29,7 @@ def process(job,kind,platform,data,context,previous=None):
         stage('Reading source')
         notes=[]
         signals=[]
-        method={'text':'user_description','url':'approved_direct_video','image':'user_uploaded_screenshot','video':'user_uploaded_video'}[kind]
+        method='authorized_instagram_caption' if platform=='instagram' and kind=='text' else {'text':'user_description','url':'approved_direct_video','image':'user_uploaded_screenshot','video':'user_uploaded_video'}[kind]
         if kind=='url':
             data=providers.download(data)
         stage('Analysing video' if kind in ('url','video') else 'Reading available information')
@@ -38,7 +40,7 @@ def process(job,kind,platform,data,context,previous=None):
         if context:
             signals.append(('description',context,None))
         if any(recognition.suspicious(raw) for _,raw,_ in signals):
-            notes.append('Unreviewed or suspicious address detected. Only reviewed publisher links are shown.')
+            notes.append('A potentially misleading address was omitted. Only reviewed publisher links are shown.')
         stage("Detecting websites and applications")
         hits,options=recognition.rank(signals)
         if os.getenv('BRAVE_KEY') and (options or any(r['confidence_score']<90 for r in hits)):
@@ -70,7 +72,8 @@ def process(job,kind,platform,data,context,previous=None):
                            resources=hits,alternatives=options,message='' if hits else recognition.FAIL))
     except InterruptedError:
         pass
-    except Exception:
+    except Exception as exc:
+        LOG.warning('analysis_failed kind=%s error=%s',kind,type(exc).__name__)
         try:
             db.stage(job,FALLBACK if kind=='url' else 'Unable to process input. Check format, size, duration and installed tools.','failed')
         except InterruptedError:
@@ -78,7 +81,7 @@ def process(job,kind,platform,data,context,previous=None):
     finally:
         SLOTS.release()
 
-def submit(kind,body,context='',visitor='local',prior=None):
+def submit(kind,body,context='',visitor='local',prior=None,instagram_username=None):
     previous=None
     if prior:
         if kind=='url' or not re.fullmatch('[a-f0-9]{32}',prior):
@@ -86,27 +89,51 @@ def submit(kind,body,context='',visitor='local',prior=None):
         code,previous=lookup('results',prior,visitor)
         if code!=200:
             return 404,{'message':'Earlier evidence expired. Clear the input to start a new analysis.'}
+    if instagram_username is not None and (not isinstance(instagram_username,str) or
+            not re.fullmatch(r'[A-Za-z0-9._]{1,30}',instagram_username)):
+        raise ValueError
     if not isinstance(context,str) or len(context)>3000:
         raise ValueError
     platform='upload'
     if kind=='url':
         platform,vid,body=providers.parse(body)
         if platform=='instagram':
-            kind='post' if urlsplit(body).path.startswith('/p/') else 'Reel'
-            return 200,dict(status='needs_input',source_platform=platform,source_type=kind.lower(),
-                            video_id=vid,analysis_method='none',resources=[],
-                            message=f'SkipComent cannot read this Instagram {kind} from its link alone. Paste the caption or attach a screenshot or video you can share.')
-        if platform!='direct' or not providers.approved(body):
+            caption=(providers.instagram_discovery_caption(vid,instagram_username)
+                     if instagram_username else providers.instagram_caption(vid))
+            LOG.info('instagram_caption status=%s',caption['status'])
+            if caption['status']=='available':
+                kind='text'
+                body=caption['caption']
+                context=body
+        if kind=='url' and platform!='direct':
+            metadata=providers.source_metadata(platform,vid)
+            source_type=('post' if urlsplit(body).path.startswith('/p/') else 'reel') if platform=='instagram' else 'video'
+            LOG.info('source_metadata platform=%s type=%s status=%s',platform,source_type,metadata['status'])
+            if platform=='instagram':
+                metadata=caption
+                reason={'not_configured':'No Instagram professional account is connected.',
+                        'not_found':'This post was not found in the accessible recent media.',
+                        'no_caption':'The connected post has no caption.',
+                        'unavailable':'The connected Instagram account could not be reached.'}.get(caption['status'],'Instagram content is unavailable.')
+                message=reason+' Paste a caption or upload a screenshot or video you can share.'
+            elif metadata['status']=='available':
+                message='The video title and channel are available for display. To identify a resource, paste the caption or upload a screenshot or video you can share.'
+            else:
+                message='The video could not be analysed from this link alone. Paste the caption or upload a screenshot or video you can share.'
+            return 200,dict(status='needs_input',source_platform=platform,source_type=source_type,
+                            video_id=vid,analysis_method='none',resources=[],metadata=metadata,message=message)
+        if kind=='url' and not providers.approved(body):
             return 200,dict(status='needs_input',source_platform=platform,video_id=vid,analysis_method='none',message=FALLBACK,resources=[])
-    elif kind=='text':
+    if kind=='text':
         if not isinstance(body,str) or not body.strip() or len(body)>5000:
             raise ValueError
-        platform='text'
+        if platform!='instagram':
+            platform='text'
         context=body
-    else:
+    elif kind!='url':
         media.format_of(body,kind=='video')
     settings=[os.getenv(k) for k in ('OCR','OCR_LANG','VISION_MODEL','SPEECH','SPEECH_MODEL','LANGUAGE_HINT')]
-    digest=hashlib.sha256(json.dumps(['phase2.1',visitor,prior,kind,context,settings,bool(os.getenv('BRAVE_KEY'))]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
+    digest=hashlib.sha256(json.dumps(['phase2.2',visitor,prior,platform,kind,context,settings,bool(os.getenv('BRAVE_KEY'))]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
     now=time.time()
     with LOCK,db.connection() as c:
         c.execute('BEGIN IMMEDIATE')
@@ -172,6 +199,11 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid():
             return self.reply(403,{})
         try:
+            if self.path.split('?')[0] in ('/api/preferences','/api/recommendations','/api/search','/api/collections','/api/recommendations/feedback') or self.path.startswith('/api/recommendations/similar/'):
+                return self.reply(*personalize.handle(self.path,self))
+            if re.fullmatch(r'/api/shared/[A-Za-z0-9_-]{32}',self.path):
+                result=personalize.shared(self.path.rsplit('/',1)[-1])
+                return self.reply(200,result) if result else self.reply(404,{'message':'Collection unavailable'})
             if self.path=='/api/account/status':
                 try:
                     return self.reply(*account.handle(self,'status',{}))
@@ -183,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
         except (TypeError,ValueError):
             return self.reply(400,{})
         if self.path=='/api/health':
-            return self.reply(200,dict(status='ok',catalogue=len(db.CAT),search=bool(os.getenv('BRAVE_KEY')),ffmpeg=bool(shutil.which('ffmpeg'))))
+            return self.reply(200,dict(status='ok',analysis_protocol=ANALYSIS_PROTOCOL,catalogue=len(db.CAT),search=bool(os.getenv('BRAVE_KEY')),ffmpeg=bool(shutil.which('ffmpeg')),instagram_discovery=providers.instagram_discovery_configured()))
         match=re.fullmatch('/api/(jobs|results|resources)/([a-z0-9.-]{1,100})',self.path)
         try:
             self.reply(*(lookup(*match.groups(),visitor=self.user() if match[1]!='resources' else None) if match else (404,{})))
@@ -212,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             size=int(self.headers['Content-Length'])
             match=re.fullmatch('/api/analyze/(image|video|url|text)',self.path)
-            if not match and not self.path.startswith('/api/account/') and self.path not in ('/api/feedback','/api/clear','/api/event','/api/cancel'):
+            if not match and not self.path.startswith('/api/account/') and self.path not in ('/api/feedback','/api/clear','/api/event','/api/cancel','/api/preferences','/api/interactions','/api/recommendations/feedback','/api/personalization/clear','/api/collections'):
                 return self.reply(404,{})
             kind=match[1] if match else 'feedback'
             if not 0<size<=({'image':8*1024**2,'video':providers.MAX}.get(kind,24000)):
@@ -227,12 +259,14 @@ class Handler(BaseHTTPRequestHandler):
                 result=submit(kind,data,unquote(self.headers.get('X-Context','')),self.user(),self.headers.get('X-Prior'))
             else:
                 d=json.loads(data)
+                if self.path in ('/api/preferences','/api/interactions','/api/recommendations/feedback','/api/personalization/clear','/api/collections'):
+                    return self.reply(*personalize.handle(self.path,self,d))
                 if self.path.startswith('/api/account/'):
                     try:
                         return self.reply(*account.handle(self,self.path.split('/')[-1],d))
                     except Exception:
                         return self.reply(400,{'message':'Account request failed. Check setup or try a new code.'})
-                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],visitor=self.user(),prior=self.headers.get('X-Prior'))
+                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],visitor=self.user(),prior=self.headers.get('X-Prior'),instagram_username=d.get('instagram_username') if kind=='url' else None)
             self.reply(*result)
         except (ValueError,KeyError,TypeError,RecursionError):
             self.reply(400,{'message':'Check the input. Use an HTTPS video link or a supported file.'})
@@ -240,6 +274,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500,{'message':'Request failed.'})
 
 def start():
+    logging.basicConfig(level=logging.INFO,format='%(levelname)s %(name)s %(message)s')
     server=ThreadingHTTPServer(('127.0.0.1',PORT),Handler)
     db.setup()
     from . import discovery
@@ -257,7 +292,7 @@ def start():
             time.sleep(60)
             db.purge()
     threading.Thread(target=cleanup,daemon=True).start()
-    print(f'SkipComent at http://127.0.0.1:{PORT}',flush=True)
+    print(f'SkipComment at http://127.0.0.1:{PORT}',flush=True)
     server.serve_forever()
 
 if __name__=='__main__':

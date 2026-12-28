@@ -13,7 +13,7 @@ def fetch(host,path):
     if host not in HOSTS or not path.startswith('/') or path.startswith('//'):
         raise ValueError('Unknown provider')
     conn=http.client.HTTPSConnection(host,timeout=8,context=ssl.create_default_context())
-    headers={'Accept':'application/json','User-Agent':'SkipComent/3.0 (limited discovery)'}
+    headers={'Accept':'application/json','User-Agent':'SkipComment/3.0 (limited discovery)'}
     # No paid credentials or authorization implied by a source URL.
     try:
         conn.request('GET',path,headers=headers)

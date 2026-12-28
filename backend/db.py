@@ -50,9 +50,9 @@ def connection():
 def setup():
     with connection() as c:
         version=c.execute('PRAGMA user_version').fetchone()[0]
-        if version>3:
+        if version>4:
             raise RuntimeError('Newer database version')
-        for n in range(version+1,4):
+        for n in range(version+1,5):
             c.executescript('BEGIN;'+Path(f'backend/{n:03}.sql').read_text()+'COMMIT;')
         c.executemany('INSERT OR IGNORE INTO categories VALUES(?)',[(x,) for x in CATEGORIES])
         for key,r in CAT.items():
@@ -72,6 +72,7 @@ def setup():
 def purge():
     with connection() as c:
         now=time.time()
+        c.execute('DELETE FROM interactions WHERE at<?',(now-90*86400,))
         c.execute('DELETE FROM metric_days WHERE day<?',(int(now//86400)-90,))
         c.execute('DELETE FROM sync_runs WHERE started<?',(now-90*86400,))
         c.execute('DELETE FROM verification_history WHERE checked<?',(now-90*86400,))

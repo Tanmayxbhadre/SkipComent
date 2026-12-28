@@ -29,3 +29,8 @@
 - [x] Test 96 listings, synthetic scale, security and readiness
 - [ ] Validate 200 real resources and five functioning live sources
 - [ ] Production revalidation, cross-source dedup, moderation, quotas and real video accuracy
+
+# Phase 4
+- [x] Implement personalization, preferences, feedback and collections
+- [x] Run tests and local guest preview
+- [ ] Verify live Supabase sign-in and independent relevance labels

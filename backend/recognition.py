@@ -6,7 +6,12 @@ from .context import expand
 FAIL="We couldn't confidently identify this resource. Upload a clearer screenshot or provide additional information."
 DOMAIN=re.compile(r'(?<![\w.-])(?:[a-z0-9-]+\.)+[a-z]{2,24}(?![\w-]|\.\w)')
 def suspicious(raw):
-    return any(d.removeprefix('www.') not in CAT and d not in {'notion.so','node.js'} for d in DOMAIN.findall(raw.casefold())) or bool(re.search(r'https?://[^/\s]*@|xn--',raw,re.I))
+    # An unreviewed domain is not automatically suspicious. Only flag deceptive
+    # forms; publisher eligibility is checked separately against the catalogue.
+    domains=DOMAIN.findall(raw.casefold())
+    return bool(re.search(r'https?://[^/\s]*@|xn--',raw,re.I)) or any(
+        any(d.startswith(key+'.') or d.startswith('www.'+key+'.') for key in CAT)
+        for d in domains if d not in CAT and d.removeprefix('www.') not in CAT)
 
 def normalize(s):
     s=re.sub(r'\s+(dot|डॉट)\s+','.',s.casefold())

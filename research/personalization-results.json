@@ -1,0 +1,117 @@
+{
+  "note": "Small manually labelled catalogue subset; not user-validated relevance.",
+  "cases": [
+    {
+      "interest": "Python",
+      "labels": [
+        "python"
+      ],
+      "top": [
+        "python",
+        "audacity",
+        "beautiful-ai",
+        "bitwarden",
+        "canva"
+      ],
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "latency_ms": 1.97
+    },
+    {
+      "interest": "UI/UX Design",
+      "labels": [
+        "canva",
+        "figma",
+        "framer"
+      ],
+      "top": [
+        "canva",
+        "excalidraw",
+        "figma",
+        "framer",
+        "audacity"
+      ],
+      "precision_at_5": 0.6,
+      "recall_at_5": 1.0,
+      "latency_ms": 1.99
+    },
+    {
+      "interest": "Artificial Intelligence",
+      "labels": [
+        "chatgpt",
+        "gamma",
+        "perplexity"
+      ],
+      "top": [
+        "beautiful-ai",
+        "chatgpt",
+        "cleanup-pictures",
+        "descript",
+        "gamma"
+      ],
+      "precision_at_5": 0.4,
+      "recall_at_5": 0.6666666666666666,
+      "latency_ms": 1.96
+    },
+    {
+      "interest": "Gaming",
+      "labels": [
+        "chess-com",
+        "lichess"
+      ],
+      "top": [
+        "chess-com",
+        "lichess",
+        "audacity",
+        "beautiful-ai",
+        "bitwarden"
+      ],
+      "precision_at_5": 0.4,
+      "recall_at_5": 1.0,
+      "latency_ms": 1.9
+    },
+    {
+      "interest": "Education",
+      "labels": [
+        "duolingo",
+        "freecodecamp",
+        "khan-academy"
+      ],
+      "top": [
+        "duolingo",
+        "freecodecamp",
+        "khan-academy",
+        "overleaf",
+        "wikipedia"
+      ],
+      "precision_at_5": 0.6,
+      "recall_at_5": 1.0,
+      "latency_ms": 2.76
+    },
+    {
+      "interest": "Open Source",
+      "labels": [
+        "audacity",
+        "excalidraw",
+        "libreoffice",
+        "obs-studio"
+      ],
+      "top": [
+        "audacity",
+        "ffmpeg",
+        "git",
+        "libreoffice",
+        "obs-studio"
+      ],
+      "precision_at_5": 0.6,
+      "recall_at_5": 0.75,
+      "latency_ms": 3.48
+    }
+  ],
+  "mean_precision_at_5": 0.4666666666666667,
+  "mean_recall_at_5": 0.9027777777777778,
+  "coverage": 0.4107142857142857,
+  "mean_latency_ms": 2.3433333333333333,
+  "search_mean_ms": 0.3,
+  "peak_rss_raw": 27328512
+}

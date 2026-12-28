@@ -98,7 +98,9 @@ def handle(handler,op,d):
         call(table,'POST',{'owner':session['uid'],'library':validate(d['library'])},token)
         return 200,{'synced':True}
     if op=='delete':
+        from . import personalize
         call(own,'DELETE',token=token)
+        personalize.clear(personalize.owner(handler),True)
         replace({},0)
         return 200,{'deleted':True}
     raise ValueError

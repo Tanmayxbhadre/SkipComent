@@ -16,7 +16,8 @@ def query(params):
     if category:
         cats={'Developer Tools':['Developer Tools','GitHub Repositories'],'Open Source':['Open Source'],'Applications':['Applications','Android Applications','iOS Applications']}.get(category,[category])
         clauses.append('d.category IN ('+','.join('?' for _ in cats)+')');args+=cats
-    if pricing:clauses.append('coalesce(d.pricing,\'Unknown\')=?');args.append(pricing)
+    if pricing=='Has free tier':clauses.append("d.pricing IN ('Free','Free option','Free and paid')")
+    elif pricing:clauses.append('coalesce(d.pricing,\'Unknown\')=?');args.append(pricing)
     if platform:clauses.append("EXISTS(SELECT 1 FROM json_each(d.payload,'$.platforms') WHERE value=?)");args.append(platform)
     if source:
         if source=='curated':clauses.append("json_extract(d.payload,'$.origin')='curated'")

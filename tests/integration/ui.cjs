@@ -5,7 +5,7 @@ const worker=require('node:child_process').spawn(process.env.PYTHON||'python3',[
 const lines=require('node:readline').createInterface({input:worker.stdout})[Symbol.asyncIterator]()
 const wait=ms=>new Promise(ok=>setTimeout(ok,ms))
 async function http(path,{method='GET',headers={},body=''}={}){
-  worker.stdin.write(JSON.stringify({path,method,headers:{...headers,'User-Agent':'SkipComent DOM tests'},data:Buffer.from(body).toString('base64')})+'\n')
+  worker.stdin.write(JSON.stringify({path,method,headers:{...headers,'User-Agent':'SkipComment DOM tests'},data:Buffer.from(body).toString('base64')})+'\n')
   const [code,text]=JSON.parse((await lines.next()).value)
   return new Response(text,{status:code})
 }
@@ -48,15 +48,20 @@ async function run(){
   get('form').requestSubmit()
   assert.equal(get('.provider').textContent,'Instagram Reel')
   assert.equal(url.value,'https://www.instagram.com/reel/ABC1234/')
+  await until(()=>get('#progress').textContent.includes('No Instagram professional account is connected'))
+  assert.doesNotMatch(get('#progress').textContent,/YouTube metadata/)
+  click('Caption or description')
   assert.equal(get('textarea').hidden,false)
   click('Link')
   url.value='https://www.instagram.com/p/DhcOuINDKQM/?igsh=example'
   url.dispatchEvent(new win.Event('input'))
   assert.equal(get('.provider').textContent,'Instagram post')
   get('form').requestSubmit()
-  assert.match(get('form small').textContent,/cannot read this Instagram post/)
+  await until(()=>get('#progress').textContent.includes('No Instagram professional account is connected'))
+  assert.doesNotMatch(get('#progress').textContent,/YouTube metadata/)
+  assert.ok([...doc.querySelectorAll('#progress button')].some(b=>b.textContent==='Screenshot'))
+  click('Caption or description')
   assert.equal(get('textarea').hidden,false)
-  assert.equal(get('#progress').textContent,'')
   get('button[aria-label="Save Figma"]').click()
   const library=win.localStorage.library
   assert.ok('figma.com' in JSON.parse(library).saved)

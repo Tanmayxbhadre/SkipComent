@@ -1,4 +1,4 @@
-# SkipComent Phase 2 validation • 27 December 2026
+# SkipComment Phase 2 validation • 27 December 2026
 
 **Conditional go for a controlled study. Hold Phase 3 distribution.** Public social links alone cannot supply footage in this implementation. Captions, descriptions and uploads are separate inputs. The directory has 56 publisher records. Matching remains bounded by those records and cannot guarantee unknown publishers, arbitrary logo identification, current pricing or app store ownership.
 

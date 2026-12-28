@@ -38,7 +38,164 @@ def parse(url):
     return 'direct',None,'https://'+host+path
 
 def approved(url):
-    return urlsplit(url).hostname in os.getenv('MEDIA_HOSTS','').split(',')
+    host=urlsplit(url).hostname
+    # Social hosts are never direct media origins, even if misconfigured.
+    social=('instagram.com','youtube.com','youtu.be','facebook.com','tiktok.com','fbcdn.net','cdninstagram.com','googlevideo.com')
+    return bool(host and not any(host==d or host.endswith('.'+d) for d in social)
+                and host in {h.strip().lower() for h in os.getenv('MEDIA_HOSTS','').split(',') if h.strip()})
+
+def source_metadata(platform,vid):
+    """Fetch display-only metadata from a fixed API host. Never fetch a submitted URL.
+
+    Instagram oEmbed forbids extracting or deriving information from its response.
+    A public post URL alone does not authorize access to its caption or media.
+    """
+    if platform!='youtube':
+        return {'status':'unsupported'}
+    key=os.getenv('YOUTUBE_API_KEY','').strip()
+    if not key:
+        return {'status':'not_configured'}
+    if not isinstance(vid,str) or not re.fullmatch('[A-Za-z0-9_-]{11}',vid):
+        raise ValueError
+    conn=http.client.HTTPSConnection('youtube.googleapis.com',timeout=5)
+    try:
+        query=urlencode({'part':'snippet','id':vid,'key':key,'fields':'items(id,snippet(title,channelTitle,channelId))'})
+        conn.request('GET','/youtube/v3/videos?'+query,headers={'Accept':'application/json'})
+        response=conn.getresponse()
+        if response.status!=200:
+            return {'status':'unavailable'}
+        raw=response.read(65537)
+        if len(raw)>65536:
+            return {'status':'unavailable'}
+        items=json.loads(raw).get('items',[])
+        if not items or items[0].get('id')!=vid:
+            return {'status':'unavailable'}
+        snippet=items[0].get('snippet',{})
+        title=snippet.get('title'); channel=snippet.get('channelTitle')
+        if not isinstance(title,str) or not isinstance(channel,str):
+            return {'status':'unavailable'}
+        return {'status':'available','title':title[:300],'channel':channel[:200]}
+    except (OSError,http.client.HTTPException,ValueError,TypeError,AttributeError,KeyError,IndexError):
+        return {'status':'unavailable'}
+    finally:
+        conn.close()
+
+def instagram_caption(shortcode):
+    """Read captions only from the explicitly connected professional account."""
+    if not isinstance(shortcode,str) or not re.fullmatch(r'[A-Za-z0-9_-]{5,32}',shortcode):
+        raise ValueError
+    unified_token=os.getenv('INSTAGRAM_UNIFIED_ACCESS_TOKEN','').strip()
+    unified_user=os.getenv('INSTAGRAM_UNIFIED_USER_ID','').strip()
+    if unified_token or unified_user:
+        token,user,host=unified_token,unified_user,'graph.facebook.com'
+    else:
+        token=os.getenv('INSTAGRAM_ACCESS_TOKEN','').strip()
+        user=os.getenv('INSTAGRAM_USER_ID','').strip()
+        host='graph.instagram.com'
+    if not token or not re.fullmatch(r'[0-9]{1,30}',user):
+        return {'status':'not_configured'}
+    after=None
+    for _ in range(3):
+        conn=http.client.HTTPSConnection(host,timeout=4)
+        try:
+            params={'fields':'id,caption,permalink','limit':50}
+            if after:
+                params['after']=after
+            conn.request('GET','/v27.0/'+user+'/media?'+urlencode(params),
+                         headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+            response=conn.getresponse()
+            if response.status!=200:
+                return {'status':'unavailable'}
+            raw=response.read(524289)
+            if len(raw)>524288:
+                return {'status':'unavailable'}
+            payload=json.loads(raw)
+            rows=payload.get('data',[])
+            if not isinstance(rows,list):
+                return {'status':'unavailable'}
+            for row in rows:
+                if not isinstance(row,dict) or not isinstance(row.get('permalink'),str):
+                    continue
+                try:
+                    platform,code,_=parse(row['permalink'])
+                except ValueError:
+                    continue
+                if platform=='instagram' and code==shortcode:
+                    caption=row.get('caption')
+                    if not isinstance(caption,str) or not caption.strip():
+                        return {'status':'no_caption'}
+                    return {'status':'available','caption':caption[:5000]}
+            paging=payload.get('paging') or {}
+            cursor=(paging.get('cursors') or {}).get('after')
+            if not paging.get('next') or not isinstance(cursor,str) or not 0<len(cursor)<=1024 or cursor==after:
+                break
+            after=cursor
+        except (OSError,http.client.HTTPException,ValueError,TypeError,AttributeError):
+            return {'status':'unavailable'}
+        finally:
+            conn.close()
+    return {'status':'not_found'}
+
+def instagram_discovery_configured():
+    return bool(re.fullmatch(r'[0-9]{1,30}',os.getenv('INSTAGRAM_DISCOVERY_USER_ID','').strip())
+                and os.getenv('INSTAGRAM_FACEBOOK_ACCESS_TOKEN','').strip())
+
+def instagram_discovery_caption(shortcode,username):
+    """Read a named professional account through Facebook Login Business Discovery.
+
+    The username is supplied by the caller. A caption is accepted only when
+    Meta returns a permalink matching the submitted shortcode.
+    """
+    if not isinstance(shortcode,str) or not re.fullmatch(r'[A-Za-z0-9_-]{5,32}',shortcode):
+        raise ValueError
+    if not isinstance(username,str) or not re.fullmatch(r'[A-Za-z0-9._]{1,30}',username):
+        raise ValueError
+    if not instagram_discovery_configured():
+        return {'status':'not_configured'}
+    user=os.environ['INSTAGRAM_DISCOVERY_USER_ID'].strip()
+    token=os.environ['INSTAGRAM_FACEBOOK_ACCESS_TOKEN'].strip()
+    cursor=None
+    seen=set()
+    for _ in range(3):
+        edge='media.limit(50)'+('.after('+cursor+')' if cursor else '')+'{id,caption,permalink}'
+        fields='business_discovery.username('+username+'){'+edge+'}'
+        conn=http.client.HTTPSConnection('graph.facebook.com',timeout=5)
+        try:
+            conn.request('GET','/v27.0/'+user+'?'+urlencode({'fields':fields}),
+                         headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+            response=conn.getresponse()
+            if response.status!=200:
+                return {'status':'unavailable'}
+            raw=response.read(524289)
+            if len(raw)>524288:
+                return {'status':'unavailable'}
+            payload=json.loads(raw)
+            media=payload.get('business_discovery',{}).get('media',{})
+            rows=media.get('data',[])
+            if not isinstance(rows,list):
+                return {'status':'unavailable'}
+            for row in rows:
+                if not isinstance(row,dict) or not isinstance(row.get('permalink'),str):
+                    continue
+                try:
+                    platform,code,_=parse(row['permalink'])
+                except ValueError:
+                    continue
+                if platform=='instagram' and code==shortcode:
+                    caption=row.get('caption')
+                    if not isinstance(caption,str) or not caption.strip():
+                        return {'status':'no_caption'}
+                    return {'status':'available','caption':caption[:5000]}
+            cursor=((media.get('paging') or {}).get('cursors') or {}).get('after')
+            # Cursor is inserted into Graph field expansion syntax.
+            if not isinstance(cursor,str) or not re.fullmatch(r'[A-Za-z0-9_+=/-]{1,1024}',cursor) or cursor in seen:
+                break
+            seen.add(cursor)
+        except (OSError,http.client.HTTPException,ValueError,TypeError,AttributeError):
+            return {'status':'unavailable'}
+        finally:
+            conn.close()
+    return {'status':'not_found'}
 
 def download(url):
     u=urlsplit(url)
