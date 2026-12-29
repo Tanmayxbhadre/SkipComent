@@ -26,6 +26,81 @@ class URLFlowTests(unittest.TestCase):
                             {'Content-Type': 'application/json', 'X-Visitor': 'a' * 32})
         return code, json.loads(raw)
 
+    def result_for(self, start):
+        visitor = app.hashlib.sha256(('a' * 32).encode()).hexdigest()
+        for _ in range(300):
+            status = app.lookup('jobs', start['job_id'], visitor)[1]
+            if status['status'] == 'completed':
+                return app.lookup('results', start['job_id'], visitor)[1]
+            if status['status'] == 'failed':
+                self.fail(status['stage'])
+            time.sleep(.01)
+        self.fail('Job did not complete')
+
+    @patch('backend.providers.instagram_caption', side_effect=AssertionError('unexpected Meta call'))
+    def test_link_with_caption_uses_supplied_evidence(self, caption):
+        code, raw = request('POST', '/api/analyze/url', json.dumps({
+            'url': 'https://www.instagram.com/reel/ABC1234/?igsh=test',
+            'context': 'Try gamma.app'
+        }).encode(), {'Content-Type': 'application/json', 'X-Visitor': 'a' * 32})
+        self.assertEqual(code, 202)
+        result = self.result_for(json.loads(raw))
+        self.assertEqual(result['analysis_method'], 'user_description')
+        self.assertEqual(result['source_url'], 'https://instagram.com/reel/ABC1234')
+        self.assertEqual([r['id'] for r in result['resources']], ['gamma.app'])
+        caption.assert_not_called()
+
+    @patch('backend.media.extract', return_value=[('OCR', 'Figma', None)])
+    def test_upload_keeps_validated_reference(self, extract):
+        from urllib.parse import quote
+        code, raw = request('POST', '/api/analyze/image', b'\x89PNG\r\n\x1a\n', {
+            'Content-Type': 'image/png', 'X-Visitor': 'a' * 32,
+            'X-Source-Url': quote('https://www.instagram.com/p/ABC1234/')
+        })
+        self.assertEqual(code, 202)
+        result = self.result_for(json.loads(raw))
+        self.assertEqual(result['source_platform'], 'instagram')
+        self.assertEqual(result['source_url'], 'https://instagram.com/p/ABC1234')
+        self.assertEqual(result['analysis_method'], 'user_uploaded_screenshot')
+        self.assertEqual([r['id'] for r in result['resources']], ['figma.com'])
+
+    def test_reference_rejects_unsafe_url(self):
+        with self.assertRaises(ValueError):
+            app.submit('text', 'Figma', source_url='https://instagram.com@127.0.0.1/p/ABC1234/')
+
+    def test_registry_link_survives_analysis_without_catalogue_entry(self):
+        from backend import discovery
+        item=discovery.candidate('github','sample/unique','UniqueWidget',
+                                 'https://github.com/sample/unique','A widget framework','Developer Tools')
+        with db.connection() as c:self.assertTrue(discovery.ingest(c,item))
+        code,start=self.post('text','Try https://github.com/sample/unique and https://example.org/tool')
+        self.assertEqual(code,202)
+        result=self.result_for(start)
+        self.assertEqual(result['resources'][0]['name'],'UniqueWidget')
+        self.assertEqual(len(result['reference_links']),2)
+
+    @patch('backend.media.extract',return_value=[('OCR','Figma',1.0)])
+    @patch('backend.providers.download_instagram_video',return_value=b'video')
+    @patch('backend.providers.instagram_caption',return_value={
+        'status':'available','caption':'','video_url':'https://scontent.cdninstagram.com/video.mp4'})
+    def test_authorized_reel_uses_video_evidence(self,caption,download,extract):
+        code,start=self.post('url','https://www.instagram.com/reel/ABC1234/')
+        self.assertEqual(code,202)
+        result=self.result_for(start)
+        self.assertEqual(result['analysis_method'],'authorized_instagram_video')
+        self.assertEqual(result['resources'][0]['id'],'figma.com')
+        download.assert_called_once()
+
+    @patch('backend.providers.download_instagram_video',side_effect=OSError())
+    @patch('backend.providers.instagram_caption',return_value={
+        'status':'available','caption':'Try gamma.app','video_url':'https://scontent.cdninstagram.com/video.mp4'})
+    def test_authorized_video_failure_uses_caption(self,caption,download):
+        code,start=self.post('url','https://www.instagram.com/reel/ABC1234/')
+        self.assertEqual(code,202)
+        result=self.result_for(start)
+        self.assertEqual(result['analysis_method'],'authorized_instagram_caption')
+        self.assertEqual(result['resources'][0]['id'],'gamma.app')
+
     @patch('backend.providers.download', side_effect=AssertionError('unexpected download'))
     def test_instagram_never_downloads(self, download):
         for path, kind in [('p', 'post'), ('reel', 'reel'), ('reels', 'reel')]:
@@ -36,7 +111,7 @@ class URLFlowTests(unittest.TestCase):
             self.assertEqual(result['resources'], [])
         download.assert_not_called()
 
-    @patch('http.client.HTTPSConnection')
+    @patch('backend.providers._meta_connection')
     def test_connected_instagram_caption(self, conn):
         response = conn.return_value.getresponse.return_value
         response.status = 200
@@ -61,7 +136,7 @@ class URLFlowTests(unittest.TestCase):
         self.assertEqual(final['analysis_method'], 'authorized_instagram_caption')
         self.assertEqual([r['id'] for r in final['resources']], ['gamma.app'])
 
-    @patch('http.client.HTTPSConnection')
+    @patch('backend.providers._meta_connection')
     def test_instagram_pagination_and_failure(self, conn):
         response = conn.return_value.getresponse.return_value
         response.status = 200
@@ -74,6 +149,8 @@ class URLFlowTests(unittest.TestCase):
             self.assertEqual(conn.call_args.args[0], 'graph.instagram.com')
             self.assertIn('after=cursor', conn.return_value.request.call_args.args[1])
             response.status = 401
+            response.read.side_effect = None
+            response.read.return_value = b''
             self.assertEqual(providers.instagram_caption('ABC1234')['status'], 'unavailable')
 
     def test_invalid_and_spoofed_urls(self):

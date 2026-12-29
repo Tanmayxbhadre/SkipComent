@@ -1,7 +1,7 @@
 import tempfile,time,unittest
 from pathlib import Path
 from unittest.mock import patch
-from backend import db,discovery,directory
+from backend import db,discovery,directory,recognition
 from scripts.import_reviewed import run
 
 class DiscoveryTests(unittest.TestCase):
@@ -30,6 +30,21 @@ class DiscoveryTests(unittest.TestCase):
             self.assertFalse(discovery.ingest(c,self.item(source='hackernews')))
             self.assertEqual(c.execute('SELECT count(*) FROM discovery_records').fetchone()[0],len(db.CAT))
             self.assertEqual(c.execute('SELECT count(*) FROM discovery_review').fetchone()[0],2)
+    def test_analysis_uses_verified_registry_and_keeps_unverified_links_separate(self):
+        with db.connection() as c:discovery.ingest(c,self.item())
+        signals=[('description','Try https://github.com/sample/unique and https://example.org/tool',None)]
+        links=recognition.references(signals)
+        hits,options=recognition.registry_matches(signals,links)
+        self.assertEqual([r['name'] for r in hits],['UniqueWidget'])
+        self.assertEqual(len(links),2)
+        self.assertFalse(options)
+        self.assertFalse(recognition.references([('description','https://127.0.0.1/ https://gamma.app.evil.org/',None)]))
+    def test_name_only_registry_match_remains_possible(self):
+        with db.connection() as c:discovery.ingest(c,self.item())
+        signals=[('description','Try UniqueWidget today',None)]
+        hits,options=recognition.registry_matches(signals,[])
+        self.assertFalse(hits)
+        self.assertEqual(options[0]['name'],'UniqueWidget')
     def test_old_rank_and_filters(self):
         with db.connection() as c:discovery.ingest(c,self.item(),time.time()-3*86400)
         p={'source':['github'],'days':['1'],'category':['Developer Tools']}

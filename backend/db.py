@@ -54,6 +54,7 @@ def setup():
             raise RuntimeError('Newer database version')
         for n in range(version+1,5):
             c.executescript('BEGIN;'+Path(f'backend/{n:03}.sql').read_text()+'COMMIT;')
+        c.execute("CREATE INDEX IF NOT EXISTS discovery_name_fold ON discovery_records(lower(name)) WHERE status='verified'")
         c.executemany('INSERT OR IGNORE INTO categories VALUES(?)',[(x,) for x in CATEGORIES])
         for key,r in CAT.items():
             c.execute('INSERT INTO resources VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,official_url=excluded.official_url,category=excluded.category,description=excluded.description,pricing=excluded.pricing,platforms=excluded.platforms,reviewed=excluded.reviewed',
@@ -92,5 +93,6 @@ def finish(job,data):
             return
         c.execute('INSERT INTO results VALUES(?,?)',(job,json.dumps(data)))
         for item in data['resources']+data['alternatives']:
-            c.executemany('INSERT INTO evidence VALUES(?,?,?)',[(job,item['id'],s) for s in item['evidence']])
+            if item['id'] in CAT:
+                c.executemany('INSERT INTO evidence VALUES(?,?,?)',[(job,item['id'],s) for s in item['evidence']])
         c.execute("UPDATE jobs SET stage='Finished',status='completed' WHERE id=?",(job,))

@@ -9,14 +9,14 @@ CONFIG={'INSTAGRAM_DISCOVERY_USER_ID':'123456','INSTAGRAM_FACEBOOK_ACCESS_TOKEN'
 
 class InstagramDiscoveryTests(unittest.TestCase):
     def test_unconfigured_and_invalid_input_never_connect(self):
-        with patch.dict(os.environ,dict.fromkeys(CONFIG,'')),patch('http.client.HTTPSConnection') as conn:
+        with patch.dict(os.environ,dict.fromkeys(CONFIG,'')),patch('backend.providers._meta_connection') as conn:
             self.assertEqual(providers.instagram_discovery_caption('ABC1234','creator')['status'],'not_configured')
             for name in ['bad){media','a'*31,'@creator','']:
                 with self.assertRaises(ValueError):
                     providers.instagram_discovery_caption('ABC1234',name)
             conn.assert_not_called()
 
-    @patch('http.client.HTTPSConnection')
+    @patch('backend.providers._meta_connection')
     def test_matches_only_requested_permalink_and_bounds_pagination(self,conn):
         response=conn.return_value.getresponse.return_value
         response.status=200
@@ -34,7 +34,7 @@ class InstagramDiscoveryTests(unittest.TestCase):
         self.assertIn('after%28cursor_1%29',path)
         self.assertNotIn('test-token',path)
 
-    @patch('http.client.HTTPSConnection')
+    @patch('backend.providers._meta_connection')
     def test_failure_and_hostile_cursor_do_not_follow_urls(self,conn):
         response=conn.return_value.getresponse.return_value
         response.status=200

@@ -1,5 +1,7 @@
 import re
+import json
 from difflib import SequenceMatcher
+from urllib.parse import urlsplit
 from .db import CAT,public
 from .context import expand
 
@@ -17,12 +19,76 @@ def normalize(s):
     s=re.sub(r'\s+(dot|डॉट)\s+','.',s.casefold())
     s=re.sub(r'\b(?:comment|reply|dm)\s+(?:with\s+)?[\x22\x27]?\w+[\x22\x27]?\s+(?:and|for|to|below|karo)\b',' ',s)
     s=re.sub(r'\S+@\S+|\b\d{7,}\b|https?://[^\s/]+@\S+',' ',s)
+    # A repository URL identifies a repository, not GitHub itself.
+    s=re.sub(r'(?:https?://)?(?:www\.)?github\.com/[^\s]+',' ',s)
     # Ignore brand names embedded in another site's URL path.
     s=re.sub(r'https?://([^/\s?#]+)[^\s]*',r' \1 ',s)
     return re.sub(r'\s+',' ',s)
 
 def contains(text,term):
     return re.search(r'(?<![\w.-])'+re.escape(term.casefold())+r'(?!\w|[.-]\w)',text)
+
+def references(signals):
+    """Return explicit, safe-to-display HTTPS links without fetching them."""
+    found={}
+    for source,raw,_ in signals:
+        for match in re.finditer(r'https://[^\s<>"\x27]+',raw[:12000],re.I):
+            url=match.group().rstrip('.,;:!?)]}，।')
+            try:
+                u=urlsplit(url)
+                host=u.hostname or ''
+                if (len(url)>500 or u.scheme!='https' or u.username or u.password or u.port
+                    or not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}',host)
+                    or host.endswith(('.local','.internal','.localhost','.test','.invalid'))
+                    or any(host==d or host.endswith('.'+d) for d in ('instagram.com','youtube.com','youtu.be','facebook.com','tiktok.com'))
+                    or suspicious(url)):
+                    continue
+                found.setdefault(url,dict(url=url,source=source))
+            except ValueError:
+                continue
+            if len(found)>=8:return list(found.values())
+    return list(found.values())
+
+def registry_matches(signals,links):
+    """Match explicit names or links against previously verified registry records."""
+    from . import db
+    names=set()
+    for _,raw,_ in signals:
+        words=re.findall(r'[a-z0-9@][a-z0-9@._/-]*',raw[:12000].lower())
+        for i in range(min(len(words),160)):
+            for size in range(1,min(5,len(words)-i)+1):
+                name=' '.join(words[i:i+size]).strip(' .')
+                if len(name)>=4:names.add(name)
+    def key(url):
+        u=urlsplit(url)
+        return (u.hostname.removeprefix('www.'),u.path.rstrip('/'))
+    link_keys={key(x['url']) for x in links}
+    candidates={}
+    with db.connection() as c:
+        # Name lookups use a bounded batch and the verified-name index.
+        terms=sorted(names)[:600]
+        for i in range(0,len(terms),150):
+            batch=terms[i:i+150]
+            sql="SELECT payload FROM discovery_records WHERE status='verified' AND id LIKE 'ext-%' AND lower(name) IN ("+','.join('?' for _ in batch)+')'
+            for (payload,) in c.execute(sql,batch):
+                r=json.loads(payload);candidates[r['id']]=r
+        for link in links:
+            u=urlsplit(link['url'])
+            host=u.hostname.removeprefix('www.')
+            for variant in (host,'www.'+host):
+                url='https://'+variant+u.path.rstrip('/')
+                for (payload,) in c.execute("SELECT payload FROM discovery_records WHERE status='verified' AND id LIKE 'ext-%' AND url IN (?,?)",
+                                           (url,url+'/')):
+                    r=json.loads(payload);candidates[r['id']]=r
+    hits=[];options=[]
+    for r in candidates.values():
+        exact=key(r['official_url']) in link_keys
+        score=92 if exact else 62
+        row=dict(r,confidence_score=score,confidence_label='Strong match' if exact else 'Possible match',
+                 match_type='identified' if exact else 'possible',timestamp=None,
+                 evidence=['Explicit link matches a verified registry listing' if exact else 'Name matches a verified registry listing'])
+        (hits if exact else options).append(row)
+    return hits[:8],options[:4]
 
 def rank(signals,verified=()):
     rows=[]
@@ -104,7 +170,9 @@ def combine(previous,hits,options):
     unique={r['id']:r for r in hits+options}
     for old in previous['resources']+previous['alternatives']:
         key=old['id']
-        if key not in CAT or old['official_url']!=CAT[key]['official_url']:
+        from . import discovery
+        record=CAT.get(key) or (discovery.get(key) if key.startswith('ext-') else None)
+        if not record or old['official_url']!=record['official_url']:
             continue
         now=unique.get(key)
         row=dict(old if not now or old['confidence_score']>now['confidence_score'] else now)

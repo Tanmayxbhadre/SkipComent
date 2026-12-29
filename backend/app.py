@@ -1,9 +1,9 @@
-import hashlib,json,logging,os,re,secrets,shutil,threading,time
+import hashlib,http.client,json,logging,os,re,secrets,shutil,threading,time
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from . import db,media,providers,recognition,verify,routes,account,personalize
+from . import db,media,providers,recognition,verify,routes,account,personalize,directory,gemini
 
 os.umask(0o077)
 if Path('.env').exists() and os.getenv("LINKLENS_TEST")!="1":
@@ -20,21 +20,53 @@ PORT=int(os.getenv('PORT','8787'))
 FALLBACK='URL analysis unavailable. Provide an authorised screenshot, video or description.'
 MIME={'image':{'image/jpeg','image/png','image/webp'},'video':{'video/mp4','video/webm','video/quicktime'}}
 LOG=logging.getLogger('skipcomment')
-ANALYSIS_PROTOCOL=3
+ANALYSIS_PROTOCOL=6
 
-def process(job,kind,platform,data,context,previous=None):
+def process(job,kind,platform,data,context,previous=None,method=None,source_url=None):
     def stage(label):
         db.stage(job,label)
     try:
         stage('Reading source')
         notes=[]
         signals=[]
-        method='authorized_instagram_caption' if platform=='instagram' and kind=='text' else {'text':'user_description','url':'approved_direct_video','image':'user_uploaded_screenshot','video':'user_uploaded_video'}[kind]
+        ai_results=[]
+        unverified_names=[]
+        if kind=='gemini_youtube' or (kind in ('image','video') and gemini.configured() and len(data)<=14*1024*1024):
+            stage('Analysing media with Gemini')
+            try:
+                ai_results=gemini.analyse('youtube' if kind=='gemini_youtube' else kind,data)
+                method='gemini_video' if kind=='gemini_youtube' else 'gemini_upload'
+                if kind!='gemini_youtube':
+                    kind='text' if context else 'gemini_done'
+                else:
+                    kind='gemini_done'
+            except ValueError:
+                notes.append('Gemini analysis was unavailable. Try again or upload a screenshot or caption.')
+                if kind=='gemini_youtube':
+                    kind='gemini_done'
+                    method='gemini_video'
+        method=method or {'text':'user_description','url':'approved_direct_video','image':'user_uploaded_screenshot','video':'user_uploaded_video'}[kind]
+        if kind=='instagram_video':
+            try:
+                data=providers.download_instagram_video(data)
+                kind='video'
+            except (OSError,ValueError,http.client.HTTPException):
+                if not context.strip():raise
+                notes.append('The Instagram video could not be read. Used the caption instead.')
+                kind='text'
+                method='authorized_instagram_caption'
         if kind=='url':
             data=providers.download(data)
         stage('Analysing video' if kind in ('url','video') else 'Reading available information')
-        if kind!='text':
-            signals=media.extract(data,kind!='image',stage,notes)
+        if kind not in ('text','gemini_done'):
+            try:
+                signals=media.extract(data,kind!='image',stage,notes)
+            except InterruptedError:
+                raise
+            except Exception:
+                if method!='authorized_instagram_video' or not context.strip():raise
+                notes.append('The Instagram video could not be analysed. Used the caption instead.')
+                method='authorized_instagram_caption'
             if not signals and not context:
                 raise ValueError
         if context:
@@ -43,6 +75,7 @@ def process(job,kind,platform,data,context,previous=None):
             notes.append('A potentially misleading address was omitted. Only reviewed publisher links are shown.')
         stage("Detecting websites and applications")
         hits,options=recognition.rank(signals)
+        links=recognition.references(signals)
         if os.getenv('BRAVE_KEY') and (options or any(r['confidence_score']<90 for r in hits)):
             stage('Searching the internet')
             try:
@@ -54,22 +87,41 @@ def process(job,kind,platform,data,context,previous=None):
                     c.execute("INSERT INTO searches VALUES(?,'brave',?)",(job,len(verified)))
             except Exception:
                 notes.append('Search unavailable. Used the reviewed catalogue.')
+        registry_hits,registry_options=recognition.registry_matches(signals,links)
+        known={r['id'] for r in hits+options}
+        hits.extend(r for r in registry_hits if r['id'] not in known)
+        options.extend(r for r in registry_options if r['id'] not in known)
+        for item in ai_results:
+            name=item['name'].strip().casefold()
+            record=next((r for r in db.CAT.values() if name in [a.casefold() for a in r['aliases']]),None)
+            if not record:
+                unverified_names.append(item['name'].strip())
+                continue
+            if record['id'] in {r['id'] for r in hits}:
+                continue
+            options=[r for r in options if r['id']!=record['id']]
+            hits.append(dict(**db.public(record),confidence_score=70,confidence_label='Probable match',
+                             match_type='identified',timestamp=None,
+                             evidence=['Gemini suggested this name from the media. '+item['evidence']]))
         if previous:
             hits,options=recognition.combine(previous,hits,options)
             notes.append('Includes earlier evidence from this analysis. Repeating a clue does not raise its score.')
         stage('Verifying resources')
         for r in hits+options:
-            if r['official_url']!=db.CAT[r['id']]['official_url'] or urlsplit(r['official_url']).scheme!='https':
+            record=db.CAT.get(r['id']) or (directory.get(r['id']) if r['id'].startswith('ext-') else None)
+            if not record or r['official_url']!=record['official_url'] or urlsplit(r['official_url']).scheme!='https':
                 raise ValueError
         if os.getenv('VERIFY_LINKS')=='1':
             for r in hits[:3]:
+                if r['id'] not in db.CAT:continue
                 status=verify.check(r['id'])
                 r['verification']='Publisher reachable' if 200<=status<300 else 'Live destination unconfirmed'
         stage('Preparing results')
         with db.connection() as c:
             estimate=c.execute('SELECT coalesce(sum(estimated_usd),0) FROM usage WHERE job=?',(job,)).fetchone()[0]
-        db.finish(job,dict(estimated_api_usd=estimate,id=job,status='completed',source_platform=platform,analysis_method=method,notes=notes,
-                           resources=hits,alternatives=options,message='' if hits else recognition.FAIL))
+        db.finish(job,dict(estimated_api_usd=estimate,id=job,status='completed',source_platform=platform,analysis_method=method,source_url=source_url,notes=notes,
+                           resources=hits,alternatives=options,reference_links=links,unverified_names=list(dict.fromkeys(unverified_names)),
+                           message='' if hits else ('The caption or upload did not identify a reviewed resource. Check any links below or add a screenshot showing the tool.' if links else recognition.FAIL)))
     except InterruptedError:
         pass
     except Exception as exc:
@@ -81,8 +133,10 @@ def process(job,kind,platform,data,context,previous=None):
     finally:
         SLOTS.release()
 
-def submit(kind,body,context='',visitor='local',prior=None,instagram_username=None):
+def submit(kind,body,context='',visitor='local',prior=None,instagram_username=None,source_url=None):
     previous=None
+    method=None
+    reference=None
     if prior:
         if kind=='url' or not re.fullmatch('[a-f0-9]{32}',prior):
             raise ValueError
@@ -95,16 +149,37 @@ def submit(kind,body,context='',visitor='local',prior=None,instagram_username=No
     if not isinstance(context,str) or len(context)>3000:
         raise ValueError
     platform='upload'
+    if source_url:
+        if kind=='url' or not isinstance(source_url,str):
+            raise ValueError
+        platform,_,reference=providers.parse(source_url)
+        if platform=='direct':
+            raise ValueError
     if kind=='url':
         platform,vid,body=providers.parse(body)
+        if platform!='direct':
+            reference=body
+        if context and platform!='direct':
+            kind='text'
+            body=context
+        if kind=='url' and platform=='youtube' and gemini.configured():
+            kind='gemini_youtube'
+            method='gemini_video'
         if platform=='instagram':
-            caption=(providers.instagram_discovery_caption(vid,instagram_username)
-                     if instagram_username else providers.instagram_caption(vid))
-            LOG.info('instagram_caption status=%s',caption['status'])
-            if caption['status']=='available':
-                kind='text'
-                body=caption['caption']
-                context=body
+            if kind=='url':
+                caption=(providers.instagram_discovery_caption(vid,instagram_username)
+                         if instagram_username else providers.instagram_caption(vid))
+                LOG.info('instagram_caption status=%s',caption['status'])
+                if caption['status']=='available':
+                    context=caption.get('caption','')
+                    if caption.get('video_url'):
+                        kind='instagram_video'
+                        body=caption['video_url']
+                        method='authorized_instagram_video'
+                    else:
+                        kind='text'
+                        body=context
+                        method='authorized_instagram_caption'
         if kind=='url' and platform!='direct':
             metadata=providers.source_metadata(platform,vid)
             source_type=('post' if urlsplit(body).path.startswith('/p/') else 'reel') if platform=='instagram' else 'video'
@@ -112,6 +187,11 @@ def submit(kind,body,context='',visitor='local',prior=None,instagram_username=No
             if platform=='instagram':
                 metadata=caption
                 reason={'not_configured':'No Instagram professional account is connected.',
+                        'blocked':'Meta blocked API access for this app (error 200 / 5258005). Check Meta for Developers alerts and account verification, or contact Meta support.',
+                        'token_invalid':'Meta rejected the connected account token. Reconnect the account with a valid token.',
+                        'permission_required':'Meta denied the required account permissions. Check the app and account permissions.',
+                        'timeout':'The request to Meta timed out. Check the server connection and try again.',
+                        'connection_error':'SkipComment could not connect to Instagram. Check the server connection and try again.',
                         'not_found':'This post was not found in the accessible recent media.',
                         'no_caption':'The connected post has no caption.',
                         'unavailable':'The connected Instagram account could not be reached.'}.get(caption['status'],'Instagram content is unavailable.')
@@ -127,13 +207,13 @@ def submit(kind,body,context='',visitor='local',prior=None,instagram_username=No
     if kind=='text':
         if not isinstance(body,str) or not body.strip() or len(body)>5000:
             raise ValueError
-        if platform!='instagram':
+        if platform=='upload':
             platform='text'
         context=body
-    elif kind!='url':
+    elif kind not in ('url','instagram_video','gemini_youtube'):
         media.format_of(body,kind=='video')
     settings=[os.getenv(k) for k in ('OCR','OCR_LANG','VISION_MODEL','SPEECH','SPEECH_MODEL','LANGUAGE_HINT')]
-    digest=hashlib.sha256(json.dumps(['phase2.2',visitor,prior,platform,kind,context,settings,bool(os.getenv('BRAVE_KEY'))]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
+    digest=hashlib.sha256(json.dumps(['phase2.4',visitor,prior,platform,kind,context,settings,bool(os.getenv('BRAVE_KEY')),gemini.configured(),os.getenv('GEMINI_MODEL'),method,reference]).encode()+(body if isinstance(body,bytes) else body.encode())).hexdigest()
     now=time.time()
     with LOCK,db.connection() as c:
         c.execute('BEGIN IMMEDIATE')
@@ -147,7 +227,7 @@ def submit(kind,body,context='',visitor='local',prior=None,instagram_username=No
         if not SLOTS.acquire(False):
             c.rollback()
             return 503,{'message':'Queue full. Try again shortly.'}
-    POOL.submit(process,job,kind,platform,body,context,previous)
+    POOL.submit(process,job,kind,platform,body,context,previous,method,reference)
     return 202,dict(job_id=job,status='queued',cached=False)
 
 def lookup(kind,key,visitor='local'):
@@ -215,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
         except (TypeError,ValueError):
             return self.reply(400,{})
         if self.path=='/api/health':
-            return self.reply(200,dict(status='ok',analysis_protocol=ANALYSIS_PROTOCOL,catalogue=len(db.CAT),search=bool(os.getenv('BRAVE_KEY')),ffmpeg=bool(shutil.which('ffmpeg')),instagram_discovery=providers.instagram_discovery_configured()))
+            return self.reply(200,dict(status='ok',analysis_protocol=ANALYSIS_PROTOCOL,catalogue=len(db.CAT),search=bool(os.getenv('BRAVE_KEY')),ffmpeg=bool(shutil.which('ffmpeg')),gemini_enabled=gemini.configured(),instagram_discovery=providers.instagram_discovery_configured()))
         match=re.fullmatch('/api/(jobs|results|resources)/([a-z0-9.-]{1,100})',self.path)
         try:
             self.reply(*(lookup(*match.groups(),visitor=self.user() if match[1]!='resources' else None) if match else (404,{})))
@@ -256,7 +336,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if kind in MIME:
                 from urllib.parse import unquote
-                result=submit(kind,data,unquote(self.headers.get('X-Context','')),self.user(),self.headers.get('X-Prior'))
+                result=submit(kind,data,unquote(self.headers.get('X-Context','')),self.user(),self.headers.get('X-Prior'),
+                              source_url=unquote(self.headers.get('X-Source-Url','')) or None)
             else:
                 d=json.loads(data)
                 if self.path in ('/api/preferences','/api/interactions','/api/recommendations/feedback','/api/personalization/clear','/api/collections'):
@@ -266,7 +347,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(*account.handle(self,self.path.split('/')[-1],d))
                     except Exception:
                         return self.reply(400,{'message':'Account request failed. Check setup or try a new code.'})
-                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],visitor=self.user(),prior=self.headers.get('X-Prior'),instagram_username=d.get('instagram_username') if kind=='url' else None)
+                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],context=d.get('context',''),visitor=self.user(),prior=self.headers.get('X-Prior'),instagram_username=d.get('instagram_username') if kind=='url' else None,source_url=d.get('source_url') if kind=='text' else None)
             self.reply(*result)
         except (ValueError,KeyError,TypeError,RecursionError):
             self.reply(400,{'message':'Check the input. Use an HTTPS video link or a supported file.'})

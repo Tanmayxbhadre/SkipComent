@@ -1,6 +1,6 @@
 # SkipComment
 
-For Reel and Shorts link handling, optional YouTube metadata and regression checks, see [Reel analysis](docs/reel-analysis.md). Instagram links require a caption or authorized upload for resource identification.
+For Reel and Shorts link handling, optional Gemini analysis and regression checks, see [Reel analysis](docs/reel-analysis.md). Instagram links require a caption or authorized upload for resource identification unless the optional Meta integration can access the media.
 
 **Phase 4** — [Personalization setup, checklist, security and readiness](docs/phase-4-checklist.md). Run the local app with ./Launch.command. Signed-in features require Supabase configuration in .env.
 

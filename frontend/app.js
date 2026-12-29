@@ -26,10 +26,10 @@ async function poll(id,update) {
     await delay(420)
   }
 }
-export async function analyse(mode,value,context,update,started=()=>{},prior=null,instagramUsername=null) {
+export async function analyse(mode,value,context,update,started=()=>{},prior=null,instagramUsername=null,sourceUrl=null) {
   const body=['video','image'].includes(mode)
-    ?{method:'POST',headers:{'Content-Type':value.type,'X-Context':encodeURIComponent(context)},body:value}
-    :json({[mode]:value,...(mode==='url'&&instagramUsername?{instagram_username:instagramUsername}:{})})
+    ?{method:'POST',headers:{'Content-Type':value.type,'X-Context':encodeURIComponent(context),...(sourceUrl?{'X-Source-Url':encodeURIComponent(sourceUrl)}:{})},body:value}
+    :json({[mode]:value,...(mode==='url'&&instagramUsername?{instagram_username:instagramUsername}:{}),...(mode==='url'&&context?{context}:{}),...(mode==='text'&&sourceUrl?{source_url:sourceUrl}:{})})
   if(prior&&mode!=='url')body.headers['X-Prior']=prior
   const start=await request('analyze/'+mode,body)
   if(!start.job_id)return start
@@ -152,57 +152,36 @@ function cards(parent,items,view='grid',custom){
 }
 const picks=()=>['figma','gamma','supabase','canva','zotero','lichess'].map(s=>catalog.find(r=>r.slug===s)).filter(Boolean)
 function home(){
+  main.className='home-page'
   const hero=add(main,'section','','hero discovery-hero')
   const intro=add(hero,'div','','hero-intro')
-  const eyebrow=add(intro,'div','','eyebrow')
-  eyebrow.append(icon('scan'));add(eyebrow,'span','RESOURCE DISCOVERY')
-  const title=add(intro,'h1','Found it in a video?')
+  const title=add(intro,'h1','Skip the comment.')
   add(title,'br');add(title,'em','Find the link.')
-  add(intro,'p','Turn a screenshot, caption or video into a starting point for finding the official website.')
-  const badges=add(intro,'div','','hero-badges')
-  for(const [glyph,label] of [['image','Screenshots'],['text','Captions'],['video','Videos']]){
-    const badge=add(badges,'span','','hero-badge');badge.append(icon(glyph));add(badge,'span',label)
-  }
+  add(intro,'p','Find the websites, apps and tools you see in videos.')
   composer(hero)
-  const guide=add(main,'section','','guide')
-  const heading=add(guide,'div','','guide-heading')
-  const label=add(heading,'div','','eyebrow');label.append(icon('layers'));add(label,'span','HOW IT WORKS')
-  add(heading,'h2','From a clue to a useful link')
-  const steps=add(guide,'div','','guide-steps')
-  for(const [n,glyph,name,copy] of [
-    ['01','image','Add a clue','Upload a screenshot or video, or paste the caption.'],
-    ['02','scan','Review the match','Check the evidence and confidence shown with each result.'],
-    ['03','link','Visit the publisher','Open the reviewed website when a match is identified.']
-  ]){
-    const card=add(steps,'article','','guide-card')
-    const top=add(card,'div','','guide-card-top')
-    const symbol=add(top,'span','','guide-icon');symbol.append(icon(glyph))
-    add(top,'span',n,'step-number')
-    add(card,'h3',name);add(card,'p',copy)
-  }
   const recent=state.history.map(id=>catalog.find(r=>r.id===id)).filter(Boolean)
   if(signed&&personal&&!personal.onboarded)link(main,'Choose your interests','/interests','button')
-  if(recent.length)cards(section('Recently discovered','/saved'),recent.slice(0,3))
-  if(signed&&personal?.enabled){
-    const target=section('For You','/for-you')
-    request('recommendations?limit=3').then(data=>{if(data.resources.length)cards(target,data.resources)}).catch(()=>{})
-  }
-  const hot=catalog.filter(r=>r.trend).sort((a,b)=>b.trend-a.trend)
-  cards(section(hot.length?'Trending on SkipComment':'Curated picks',hot.length?'/trending?scope=local':'/explore'),hot.length?hot.slice(0,3):picks().slice(0,3))
-  const row=add(section('Browse categories'), 'div','','row')
-  for(const k of ['AI Tools','Developer Tools','Design','Games','Student Resources','Open Source'])
-    link(row,k,'/explore?category='+encodeURIComponent(k),'button chip')
+  const recentSection=section('Recently discovered',recent.length?'/saved#recent':null)
+  if(recent.length)cards(recentSection,recent.slice(0,3))
+  else add(recentSection,'p','Your discovered resources will appear here.','empty-recent')
 }
 function instagramKind(value){
   const match=/^https:\/\/(?:(?:www|m)\.)?instagram\.com\/(p|reels?)\/[a-zA-Z0-9_-]{5,32}\/?(?:[?#][^\s]*)?$/.exec(value.trim())
   return match ? (match[1]==='p'?'post':'Reel') : null
 }
+function referenceLink(value){
+  try{
+    const u=new URL(value.trim())
+    if(u.protocol!=='https:'||u.username||u.password||u.port)return null
+    const host=u.hostname.replace(/^www\./,'')
+    if((['instagram.com','m.instagram.com'].includes(host)&&/^\/(p|reels?)\/[A-Za-z0-9_-]{5,32}\/?$/.test(u.pathname))||
+       (['youtube.com','m.youtube.com'].includes(host)&&(/^\/shorts\/[A-Za-z0-9_-]{11}\/?$/.test(u.pathname)||u.pathname==='/watch'&&/^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v')||'')))||
+       (host==='youtu.be'&&/^\/[A-Za-z0-9_-]{11}\/?$/.test(u.pathname)))return u.href
+  }catch{}
+  return null
+}
 function composer(container){
   const form=add(container,'form','','composer')
-  const head=add(form,'div','','composer-head')
-  const mark=add(head,'span','','composer-mark');mark.append(icon('scan'))
-  const heading=add(head,'div')
-  add(heading,'small','DISCOVERY WORKSPACE');add(heading,'h2','Find a resource')
   const fieldLabel=add(form,'label','Paste a video or post link','field-label')
   fieldLabel.htmlFor='discovery-input'
   const entry=add(form,'div','','entry')
@@ -216,15 +195,6 @@ function composer(container){
   const paste=btn(entry,'Paste link',async()=>{try{url.value=(await navigator.clipboard.readText()).trim();url.oninput()}catch{url.focus();notify('Paste your link into the field.')}},'icon','paste')
   const clear=btn(entry,'Clear input',()=>{url.value='';desc.value='';file=null;prior=null;sessionStorage.removeItem('draft');mode('url');url.focus()},'icon','close')
   const fileInput=add(form,'input');fileInput.type='file';fileInput.hidden=true
-  const discovery=add(form,'details','','instagram-discovery')
-  discovery.hidden=true
-  add(discovery,'summary','Look up a professional creator')
-  const username=field(discovery,'Creator Instagram username (without @)')
-  username.maxLength=30;username.autocomplete='off'
-  username.pattern='[A-Za-z0-9._]{1,30}'
-  add(discovery,'small','Optional. Works for accessible professional accounts only.')
-  let discoveryEnabled=false
-  request('health').then(h=>{discoveryEnabled=!!h.instagram_discovery;detect()}).catch(()=>{})
   const note=add(form,'small')
   const tools=add(form,'div','','split'),options=add(tools,'div','','row')
   let file=null,current='url',busy=false
@@ -233,27 +203,29 @@ function composer(container){
   for(const [key,label] of [['image','Screenshot'],['video','Video'],['text','Describe'],['url','Link']]){
     buttons[key]=btn(options,label,()=>['image','video'].includes(key)?upload(key):mode(key),'plain',key==='url'?'link':key)
   }
-  form.insertBefore(options,fieldLabel)
-  options.className='input-options'
+  options.className='composer-actions row'
   options.setAttribute('aria-label','Choose an input type')
   for(const key of ['url','image','video','text'])options.append(buttons[key])
-  const submit=add(tools,'button','','primary');submit.type='submit';add(submit,'span','Analyse');submit.append(icon('arrow'))
-  add(tools,'small','Only use content you can share.').className='upload-note'
-  const provider=add(form,'div','','provider')
+  const submit=add(tools,'button','','primary');submit.type='submit';add(submit,'span','Find link');submit.append(icon('arrow'))
+  const uploadNote=add(tools,'small','Only use content you can share.');uploadNote.className='upload-note'
+  request('health').then(health=>{
+    if(health.gemini_enabled)uploadNote.textContent='Uploads and public YouTube links are sent to Google Gemini for analysis.'
+  }).catch(()=>{})
+  const provider=add(container,'div','','provider')
   const progress=add(container,'div');progress.id='progress';progress.setAttribute('role','status')
   function detect(){
     provider.replaceChildren()
     let host=''
     try{host=new URL(url.value).hostname.replace(/^(www|m)\./,'')}catch{}
     const instagram=instagramKind(url.value)
-    discovery.hidden=!(discoveryEnabled&&current==='url'&&instagram)
-    username.disabled=discovery.hidden
-    if(current==='url')submit.querySelector('span').textContent='Analyse'
+    if(current==='url')submit.querySelector('span').textContent='Find link'
     if(host)provider.append(host==='instagram.com'?(instagram?'Instagram '+instagram:'Instagram'):host==='youtube.com'||host==='youtu.be'?'YouTube':host)
     else {
-      for(const [glyph,label] of [['instagram','Instagram'],['youtube','YouTube'],['image','Local uploads']]){
+      for(const [glyph,label] of [['instagram','Instagram'],['youtube','YouTube']]){
         const item=add(provider,'span','','provider-item');item.append(icon(glyph));add(item,'span',label)
       }
+      const dot=add(provider,'span','·','provider-dot');dot.setAttribute('aria-hidden','true')
+      add(provider,'span','Authorised uploads')
     }
     clear.hidden=!url.value&&!desc.value&&!file&&!prior
     sessionStorage.draft=JSON.stringify({url:url.value,text:desc.value,prior,mode:current})
@@ -262,7 +234,7 @@ function composer(container){
   desc.oninput=detect
   function mode(k){
     current=k
-    submit.querySelector('span').textContent='Analyse'
+    submit.querySelector('span').textContent='Find link'
     if(k==='text'||k==='url')file=null
     url.disabled=url.hidden=k!=='url';url.required=!url.hidden
     desc.hidden=k==='url';desc.required=k==='text'
@@ -274,7 +246,7 @@ function composer(container){
     paste.hidden=url.hidden
     glyph.replaceChildren(icon(k==='url'?'link':k).firstChild)
     for(const [key,b] of Object.entries(buttons)){
-      b.hidden=false
+      b.hidden=key==='url'&&k==='url'
       b.setAttribute('aria-pressed',String(key===k))
     }
     note.textContent=file?file.name+' · Only upload material you can process.':prior?'Keeping your earlier evidence. Clear the input to start over.':url.hidden&&url.value?'Adding context to your link.':''
@@ -330,11 +302,11 @@ function composer(container){
     }
     try{
       if(id)started(id)
-      if(!id&&current==='url'){
+      if(!id){
         const health=await request('health')
-        if(health.analysis_protocol!==3)throw Error('The local backend is running an older version. Restart SkipComment with ./Launch.command, then retry.')
+        if(health.analysis_protocol!==6)throw Error('The local backend is running an older version. Restart SkipComment with ./Launch.command, then retry.')
       }
-      const result=id?await poll(id,update):await analyse(current,file||(current==='url'?url.value.trim():desc.value.trim()),desc.value,update,started,prior,current==='url'&&!discovery.hidden?username.value.trim().replace(/^@/,'')||null:null)
+      const result=id?await poll(id,update):await analyse(current,file||(current==='url'?url.value.trim():desc.value.trim()),current==='url'?'':desc.value,update,started,prior,null,current==='url'?null:referenceLink(url.value))
       sessionStorage.removeItem('job')
       if(result.status==='needs_input')return recovery(result.message||'Please add a caption, screenshot or video.',result.metadata,result.video_id,result.source_platform)
       sessionStorage['source:'+result.id]=url.value
@@ -344,11 +316,13 @@ function composer(container){
     }catch(e){
       const interrupted=e instanceof TypeError && sessionStorage.job
       if(!interrupted)sessionStorage.removeItem('job')
-      recovery(e.message)
+      recovery(e instanceof TypeError
+        ?'Cannot reach the SkipComment server. Make sure it is running, then select Retry.'
+        :e.message)
       if(e.message!=='Cancelled')btn(progress,'Retry',()=>run(interrupted||null))
     }finally{
       busy=false
-      controls.forEach(c=>c.disabled=false);url.disabled=url.hidden;username.disabled=discovery.hidden
+      controls.forEach(c=>c.disabled=false);url.disabled=url.hidden
     }
   }
   form.onsubmit=e=>{e.preventDefault();run()}
@@ -565,7 +539,7 @@ function resource(r,result){
     if(!navigator.share)return copy(url)
     try{await navigator.share({title:r.name,url})}catch(e){if(e.name!=='AbortError')await copy(url)}
   })
-  if(result)btn(row,'Report or confirm',()=>report(r,result.id))
+  if(result&&!r.id.startsWith('ext-'))btn(row,'Report or confirm',()=>report(r,result.id))
   if(r.repository)link(row,'GitHub repository',r.repository,'button')
   if(r.verification||r.reviewed)add(article,'small',[r.verification,r.reviewed?'Catalogue review '+r.reviewed:null].filter(Boolean).join(' · '))
 }
@@ -580,31 +554,63 @@ async function results(id){
   const data=await request('results/'+id)
   link(main,'← New search','/','more').onclick=()=>sessionStorage.removeItem('draft')
   const heading=add(main,'div','','results-heading')
-  const label=add(heading,'div','','eyebrow');label.append(icon('scan'));add(label,'span','DISCOVERY')
-  add(heading,'h1','Analysis results')
-  add(heading,'p',data.resources.length+' identified · '+data.alternatives.length+' possible matches')
-  const origin=sessionStorage['source:'+id]||''
-  const note=add(main,'div','','notice')
-  const methods={user_description:'Caption analysis',user_uploaded_screenshot:'Screenshot analysis',user_uploaded_video:'Video analysis',authorized_instagram_caption:'Instagram caption analysis',approved_direct_video:'Video analysis'}
-  add(note,'strong',methods[data.analysis_method]||data.analysis_method.replaceAll('_',' '))
-  if(origin&&['upload','text','instagram'].includes(data.source_platform))add(note,'small','Original link kept for reference only · '+origin)
-  for(const message of [data.message,...data.notes].filter(Boolean))add(note,'p',message)
-  btn(note,'Add screenshot or caption',()=>{
+  add(heading,'h1',data.resources.length?'Found your links':'No app or website found yet')
+  if(data.resources.length)add(heading,'p','Open the website for the app or tool mentioned.')
+  const origin=data.source_url||sessionStorage['source:'+id]||''
+  function simpleCard(r,parent){
+    const card=add(parent,'article','','simple-result')
+    add(card,'h2',r.name)
+    const row=add(card,'div','','row')
+    const visit=link(row,'Open website ↗',r.official_url,'primary button')
+    visit.target='_blank';visit.rel='noopener noreferrer'
+    visit.onclick=()=>{event(r,'click');observe(r,'open')}
+    saveButton(row,r,true)
+    const why=add(card,'details')
+    add(why,'summary','Why this result?')
+    for(const proof of r.evidence||[])add(why,'p',proof)
+    if(!r.id.startsWith('ext-'))btn(why,'Report or confirm',()=>report(r,id))
+  }
+  for(const r of data.resources){
+    simpleCard(r,main)
+    state.history=[r.id,...state.history.filter(k=>k!==r.id)].slice(0,24)
+    event(r,'discover',id);observe(r,'analysis')
+  }
+  if(data.resources.length)persist()
+  if(data.alternatives.length){
+    const possible=add(main,'details','','simple-possible')
+    add(possible,'summary','Possible matches ('+data.alternatives.length+')')
+    for(const r of data.alternatives)simpleCard(r,possible)
+  }
+  const note=add(main,'div','','notice simple-help')
+  if(data.unverified_names?.length){
+    add(note,'p','AI suggested names without a reviewed website · '+data.unverified_names.join(', '))
+  }
+  if(!data.resources.length){
+    add(note,'p',data.notes?.find(n=>n.startsWith('Gemini analysis was unavailable'))|| (data.analysis_method==='authorized_instagram_caption'
+      ?'We could read the caption, but it did not identify the tool. Add a screenshot or video showing it.'
+      :'Add a screenshot, video or caption showing the app name so we can look for its website.'))
+  }else if(data.analysis_method==='authorized_instagram_caption'){
+    add(note,'small','Matched using the Instagram caption.')
+  }else if(data.analysis_method==='authorized_instagram_video'){
+    add(note,'small','Matched using the Instagram video and its caption.')
+  }
+  if(data.reference_links?.length){
+    const refs=add(note,'div','','reference-links')
+    add(refs,'strong','Other links in the caption or upload')
+    add(refs,'small','These links are unverified.')
+    for(const item of data.reference_links){
+      try{
+        const u=new URL(item.url)
+        if(u.protocol!=='https:'||u.username||u.password)continue
+        const a=link(refs,u.href,u.href,'more')
+        a.target='_blank';a.rel='noopener noreferrer'
+      }catch{}
+    }
+  }
+  if(!data.resources.length)btn(note,'Add screenshot, video or caption',()=>{
     sessionStorage.draft=JSON.stringify({prior:id,url:origin,text:sessionStorage['context:'+id]||'',mode:'text'})
     location.assign('/')
   })
-  const all=data.resources
-  if(all.length)add(main,'h2',all.length===1?'Identified resource':'Identified resources')
-  for(const r of all){
-    resource(r,data);state.history=[r.id,...state.history.filter(k=>k!==r.id)].slice(0,24)
-    event(r,'discover',id);observe(r,'analysis')
-  }
-  if(all.length)persist()
-  if(data.alternatives.length){
-    add(main,'h2','Possible matches','section')
-    for(const r of data.alternatives)resource(r,data)
-  }
-  related(all)
 }
 function collection(old){
   const d=modal(old?'Rename collection':'New collection')
@@ -718,11 +724,13 @@ async function saved(){
   const recent=state.history.map(k=>catalog.find(r=>r.id===k)).filter(Boolean)
   if(recent.length&&!term){
     const s=add(groups,'section','','library-group')
+    s.id='recent'
     add(s,'h2','Recent discoveries');cards(s,recent)
   }
   if(term&&!groups.children.length)add(groups,'p','No saved resources match your search.').setAttribute('role','status')
   }
   redraw()
+  if(location.hash==='#recent')document.getElementById('recent')?.scrollIntoView()
 }
 async function init(){
   main=$('#main');main.replaceChildren()
@@ -731,7 +739,8 @@ async function init(){
     localStorage.theme=mode;document.documentElement.dataset.theme=mode
     $('#theme').replaceChildren(icon(mode))
   }
-  theme(localStorage.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))
+  if(!localStorage.themeVersion){localStorage.theme='light';localStorage.themeVersion='2'}
+  theme(localStorage.theme||'light')
   $('#theme').onclick=()=>theme(localStorage.theme==='dark'?'light':'dark')
   document.querySelectorAll('nav a').forEach((a,i)=>{
     a.prepend(icon(['explore','trend','explore','bookmark'][i]))

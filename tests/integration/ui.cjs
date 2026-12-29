@@ -37,7 +37,8 @@ async function run(){
   for(const width of [320,360,375,390,412,430,768,1024,1440]){
     await visit('/',width)
     assert.ok(get('.composer .primary'))
-    assert.equal(doc.querySelectorAll('.card').length,3)
+    assert.match(get('.home-page').textContent,/Recently discovered/)
+    assert.equal(get('.composer .primary').textContent,'Find link')
     get('#theme').click();assert.equal(doc.documentElement.dataset.theme,'dark')
   }
   get('#login').click();assert.match(get('dialog').textContent,/not configured/)
@@ -88,7 +89,7 @@ async function run(){
   assert.ok(get('link[rel=canonical]').href.endsWith('/resource/gamma'))
   const result=await win.eval("analyse('text','gamma.app figma.com','',''.toString.bind(''))")
   await visit('/results/'+result.id)
-  assert.equal(doc.querySelectorAll('main>article').length,2)
+  assert.equal(doc.querySelectorAll('main>.simple-result').length,2)
   assert.ok(get('meta[name=robots]').content.includes('noindex'))
   click('Report or confirm');click('Send feedback')
   await until(()=>get('#toast').textContent.includes('saved'))

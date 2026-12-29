@@ -1,9 +1,46 @@
 """No automatic redirects. External providers are opt-in."""
-import base64, http.client, ipaddress, json, os, re, socket, ssl, time
+import base64, http.client, ipaddress, json, logging, os, re, socket, ssl, time
 from urllib.parse import urlsplit,parse_qs,urlencode
+from urllib.request import getproxies, proxy_bypass
 from .db import CAT
 
 MAX=32*1024*1024
+LOG=logging.getLogger('skipcomment.providers')
+
+def _meta_connection(host,timeout):
+    """Connect to a fixed Meta API host, honoring the system HTTPS proxy."""
+    if host not in ('graph.facebook.com','graph.instagram.com'):
+        raise ValueError('Unsupported Meta host')
+    proxy=getproxies().get('https')
+    if not proxy or proxy_bypass(host):
+        return http.client.HTTPSConnection(host,timeout=timeout)
+    parsed=urlsplit(proxy if '://' in proxy else 'http://'+proxy)
+    if parsed.scheme!='http' or not parsed.hostname or parsed.path not in ('','/') or parsed.query or parsed.fragment:
+        raise OSError('Unsupported HTTPS proxy configuration')
+    headers={}
+    if parsed.username is not None:
+        from urllib.parse import unquote
+        credentials=unquote(parsed.username)+':'+unquote(parsed.password or '')
+        headers['Proxy-Authorization']='Basic '+base64.b64encode(credentials.encode()).decode()
+    connection=http.client.HTTPSConnection(parsed.hostname,parsed.port or 80,timeout=timeout)
+    connection.set_tunnel(host,443,headers=headers)
+    return connection
+
+def _meta_failure(response):
+    """Expose actionable error categories without returning tokens or raw errors."""
+    try:
+        raw=response.read(8193)
+        if len(raw)<=8192:
+            error=json.loads(raw).get('error',{})
+            if isinstance(error,dict) and str(error.get('error_subcode'))=='5258005':
+                return {'status':'blocked'}
+            if isinstance(error,dict) and str(error.get('code'))=='190':
+                return {'status':'token_invalid'}
+            if isinstance(error,dict) and str(error.get('code')) in ('10','200','299'):
+                return {'status':'permission_required'}
+    except (ValueError,TypeError,AttributeError):
+        pass
+    return {'status':'unavailable'}
 def parse(url):
     if not isinstance(url,str) or len(url)>2048 or not url.isascii() or re.search(r'[\s\\\x00-\x1f\x7f]',url):
         raise ValueError
@@ -96,16 +133,17 @@ def instagram_caption(shortcode):
         return {'status':'not_configured'}
     after=None
     for _ in range(3):
-        conn=http.client.HTTPSConnection(host,timeout=4)
+        conn=None
         try:
-            params={'fields':'id,caption,permalink','limit':50}
+            conn=_meta_connection(host,timeout=4)
+            params={'fields':'id,caption,permalink,media_type,media_url','limit':50}
             if after:
                 params['after']=after
             conn.request('GET','/v27.0/'+user+'/media?'+urlencode(params),
                          headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
             response=conn.getresponse()
             if response.status!=200:
-                return {'status':'unavailable'}
+                return _meta_failure(response)
             raw=response.read(524289)
             if len(raw)>524288:
                 return {'status':'unavailable'}
@@ -122,6 +160,10 @@ def instagram_caption(shortcode):
                     continue
                 if platform=='instagram' and code==shortcode:
                     caption=row.get('caption')
+                    media_url=row.get('media_url')
+                    if row.get('media_type')=='VIDEO' and isinstance(media_url,str) and instagram_media_url(media_url):
+                        return {'status':'available','caption':caption[:5000] if isinstance(caption,str) else '',
+                                'video_url':media_url}
                     if not isinstance(caption,str) or not caption.strip():
                         return {'status':'no_caption'}
                     return {'status':'available','caption':caption[:5000]}
@@ -130,11 +172,36 @@ def instagram_caption(shortcode):
             if not paging.get('next') or not isinstance(cursor,str) or not 0<len(cursor)<=1024 or cursor==after:
                 break
             after=cursor
-        except (OSError,http.client.HTTPException,ValueError,TypeError,AttributeError):
+        except TimeoutError:
+            LOG.warning('instagram_caption timed out')
+            return {'status':'timeout'}
+        except ConnectionRefusedError:
+            LOG.warning('instagram_caption connection refused')
+            return {'status':'connection_error'}
+        except (OSError,http.client.HTTPException,ValueError,TypeError,AttributeError) as exc:
+            LOG.warning('instagram_caption failed: %s',type(exc).__name__)
             return {'status':'unavailable'}
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
     return {'status':'not_found'}
+
+def instagram_media_url(url):
+    """Only accept HTTPS CDN URLs returned by the authorized Meta media endpoint."""
+    if not isinstance(url,str) or len(url)>4096 or re.search(r'[\s\\\x00-\x1f\x7f]',url):
+        return False
+    try:
+        u=urlsplit(url);host=u.hostname or ''
+        return (u.scheme=='https' and u.netloc.lower()==host and not u.fragment
+                and any(host.endswith('.'+d) for d in ('cdninstagram.com','fbcdn.net'))
+                and bool(re.fullmatch(r'[a-z0-9.-]+',host)) and u.path.startswith('/'))
+    except ValueError:
+        return False
+
+def download_instagram_video(url):
+    if not instagram_media_url(url):
+        raise ValueError
+    return _download_video(url,with_query=True)
 
 def instagram_discovery_configured():
     return bool(re.fullmatch(r'[0-9]{1,30}',os.getenv('INSTAGRAM_DISCOVERY_USER_ID','').strip())
@@ -159,13 +226,14 @@ def instagram_discovery_caption(shortcode,username):
     for _ in range(3):
         edge='media.limit(50)'+('.after('+cursor+')' if cursor else '')+'{id,caption,permalink}'
         fields='business_discovery.username('+username+'){'+edge+'}'
-        conn=http.client.HTTPSConnection('graph.facebook.com',timeout=5)
+        conn=None
         try:
+            conn=_meta_connection('graph.facebook.com',timeout=5)
             conn.request('GET','/v27.0/'+user+'?'+urlencode({'fields':fields}),
                          headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
             response=conn.getresponse()
             if response.status!=200:
-                return {'status':'unavailable'}
+                return _meta_failure(response)
             raw=response.read(524289)
             if len(raw)>524288:
                 return {'status':'unavailable'}
@@ -191,16 +259,24 @@ def instagram_discovery_caption(shortcode,username):
             if not isinstance(cursor,str) or not re.fullmatch(r'[A-Za-z0-9_+=/-]{1,1024}',cursor) or cursor in seen:
                 break
             seen.add(cursor)
+        except TimeoutError:
+            return {'status':'timeout'}
+        except ConnectionRefusedError:
+            return {'status':'connection_error'}
         except (OSError,http.client.HTTPException,ValueError,TypeError,AttributeError):
             return {'status':'unavailable'}
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
     return {'status':'not_found'}
 
 def download(url):
-    u=urlsplit(url)
     if not approved(url):
         raise ValueError
+    return _download_video(url)
+
+def _download_video(url,with_query=False):
+    u=urlsplit(url)
     entries=socket.getaddrinfo(u.hostname,443,type=socket.SOCK_STREAM)
     for entry in entries:
         ip=ipaddress.ip_address(entry[4][0])
@@ -208,13 +284,14 @@ def download(url):
             if ip.version==6 and ip.is_global and not ip.is_multicast and not ip.ipv4_mapped:
                 continue
             raise ValueError
-    addr=next(e[4] for e in entries if e[0]==socket.AF_INET)
+    addr=next((e[4] for e in entries if e[0]==socket.AF_INET),None)
+    if not addr:raise ValueError
     c=http.client.HTTPSConnection(u.hostname,timeout=6)
     start=time.monotonic()
     try:
         with socket.create_connection(addr,timeout=6) as sock:
             c.sock=ssl.create_default_context().wrap_socket(sock,server_hostname=u.hostname)
-            c.request('GET',u.path)
+            c.request('GET',(u.path or '/')+('?' + u.query if with_query and u.query else ''))
             r=c.getresponse()
             if r.status!=200 or r.headers.get_content_type() not in ('video/mp4','video/quicktime','video/webm') or int(r.getheader('Content-Length','0'))>MAX:
                 raise ValueError

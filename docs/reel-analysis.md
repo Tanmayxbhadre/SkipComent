@@ -1,12 +1,34 @@
 # Reel and Shorts analysis
 
+## Optional Gemini analysis
+
+Create a new key in Google AI Studio and put it in the local `.env` file as
+`GEMINI_API_KEY`. Set `GEMINI_MODEL` to a video-capable model available to
+your project, such as `gemini-4-hydrogen`. Restart with `./Launch.command`.
+Never commit or share the key. Check Google’s quotas and pricing before use.
+
+Public YouTube links are passed to Gemini for video analysis. Images and videos
+uploaded by the user are also sent to Google when configured and under 14 MB.
+Larger uploads use the local pipeline. Gemini requests use `store: false`.
+Google’s public YouTube input does not support arbitrary Instagram URLs.
+Instagram requires authorized access or a user-provided upload or caption.
+Gemini can misidentify tools. Only catalogue-reviewed publisher URLs are linked.
+Names without a reviewed URL are displayed separately. API failures fall back
+to local upload analysis or a request for additional input.
+
 ## Request flow
 
 1. The homepage sends the link to `POST /api/analyze/url`. The server validates HTTPS, host, credentials, path and platform ID. Instagram posts and Reels and YouTube Shorts are recognized as sources.
-2. Connected Instagram professional accounts can supply their own recent post captions. Other social links return `needs_input` when no authorized input is available. No social page or video is downloaded. The UI offers screenshot, video and caption entry.
+2. Connected Instagram professional accounts can supply their own recent post captions and, when Meta returns an authorized video URL, video for frame and audio analysis. The server accepts only HTTPS Meta CDN URLs from the matched API response, checks and pins public DNS addresses, rejects redirects and limits download size and time. Other social links return `needs_input` when no authorized input is available. The UI offers screenshot, video and caption entry. The fallback keeps the validated source link as a reference while analysing the supplied evidence.
 3. With `YOUTUBE_API_KEY` configured, the server requests the title and channel through the fixed YouTube Data API `videos.list` endpoint. These details are displayed with a source link. They are not used as identification evidence. Missing keys, unavailable videos and API errors produce a fallback.
 4. A user-provided caption or authorized upload starts a separate job. Local OCR or speech processing supplies evidence to the catalogue matcher. Only reviewed publisher URLs can appear in results. Optional live publisher checks use the catalogue ID and never the source URL.
 5. Results distinguish identified resources, possible matches and abstentions. The original social link is retained in the browser for reference only.
+
+The matcher also checks previously verified directory listings. An exact listing
+URL can identify a registry entry, while a name alone is shown as a possible
+match. Other explicit HTTPS links are displayed separately as unverified input
+links. They are never fetched or presented as official publisher websites.
+The default local catalogue is limited, so a caption may still yield no match.
 
 ## Connect your own Instagram professional account
 
@@ -27,6 +49,12 @@ The connection cannot retrieve arbitrary creators’ posts. A missing, expired o
 The server prints source platform, source type and metadata status without logging URLs, captions or API keys. Analysis failures log the input kind and exception class. A source URL is validated independently from publisher candidates. Unreviewed domains are omitted, while deceptive forms such as a reviewed domain followed by an unrelated suffix can produce a warning.
 
 Restart the Python process after updating code or configuration. A browser refresh alone cannot reload imported backend modules. The homepage checks the analysis protocol and warns when an older backend is still running.
+
+## Caption and upload requests
+
+The URL endpoint accepts an optional `context` containing a user-provided caption. For social links, this starts caption analysis without calling Meta. Text requests accept an optional `source_url` and image/video requests accept an encoded `X-Source-Url` header. The server validates and stores the canonical source for display only. It never fetches that reference. An upload or caption can still produce no match when the evidence does not identify a reviewed resource.
+
+Meta timeouts, invalid tokens, missing permissions and the 5258005 restriction are reported separately. A successful token configuration alone does not grant access to arbitrary public Reels.
 
 ## Verification
 
