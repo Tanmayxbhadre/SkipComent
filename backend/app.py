@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from . import db,media,providers,recognition,verify,routes,account,personalize,directory,gemini
+from . import db,media,providers,recognition,verify,routes,account,personalize,directory,gemini,publishers,shared
 
 os.umask(0o077)
 if Path('.env').exists() and os.getenv("LINKLENS_TEST")!="1":
@@ -20,9 +20,9 @@ PORT=int(os.getenv('PORT','8787'))
 FALLBACK='URL analysis unavailable. Provide an authorised screenshot, video or description.'
 MIME={'image':{'image/jpeg','image/png','image/webp'},'video':{'video/mp4','video/webm','video/quicktime'}}
 LOG=logging.getLogger('skipcomment')
-ANALYSIS_PROTOCOL=6
+ANALYSIS_PROTOCOL=7
 
-def process(job,kind,platform,data,context,previous=None,method=None,source_url=None):
+def process(job,kind,platform,data,context,previous=None,method=None,source_url=None,shared_key=None,signature=None,share=False,associated_key=None):
     def stage(label):
         db.stage(job,label)
     try:
@@ -103,6 +103,15 @@ def process(job,kind,platform,data,context,previous=None,method=None,source_url=
             hits.append(dict(**db.public(record),confidence_score=70,confidence_label='Probable match',
                              match_type='identified',timestamp=None,
                              evidence=['Gemini suggested this name from the media. '+item['evidence']]))
+        publisher_matches=[]
+        if unverified_names:
+            stage('Looking up publisher websites')
+            hints={item['name'].strip():item['website_hint'] for item in ai_results
+                   if isinstance(item.get('website_hint'),str)}
+            if not os.getenv('BRAVE_KEY','').strip():
+                hints.update(gemini.publisher_search([n for n in unverified_names if n not in hints]))
+            publisher_matches,unverified_names=publishers.resolve(
+                list(dict.fromkeys(unverified_names)),links,hints)
         if previous:
             hits,options=recognition.combine(previous,hits,options)
             notes.append('Includes earlier evidence from this analysis. Repeating a clue does not raise its score.')
@@ -111,6 +120,14 @@ def process(job,kind,platform,data,context,previous=None,method=None,source_url=
             record=db.CAT.get(r['id']) or (directory.get(r['id']) if r['id'].startswith('ext-') else None)
             if not record or r['official_url']!=record['official_url'] or urlsplit(r['official_url']).scheme!='https':
                 raise ValueError
+        # These catalogue brands have no bundled SVG. Try their own favicon.
+        if os.getenv('LINKLENS_TEST')!='1':
+            missing_logos={'Gamma','Beautiful.ai','Canva','Presentations.AI','Visual Studio Code',
+                           'ChatGPT','jq','Cleanup.pictures','CapCut','Kapwing','Descript'}
+            for r in (hits+options)[:3]:
+                if r['name'] in missing_logos:
+                    logo=publishers.site_logo(r['official_url'],r['name'])
+                    if logo:r['logo_data']=logo
         if os.getenv('VERIFY_LINKS')=='1':
             for r in hits[:3]:
                 if r['id'] not in db.CAT:continue
@@ -119,9 +136,11 @@ def process(job,kind,platform,data,context,previous=None,method=None,source_url=
         stage('Preparing results')
         with db.connection() as c:
             estimate=c.execute('SELECT coalesce(sum(estimated_usd),0) FROM usage WHERE job=?',(job,)).fetchone()[0]
-        db.finish(job,dict(estimated_api_usd=estimate,id=job,status='completed',source_platform=platform,analysis_method=method,source_url=source_url,notes=notes,
-                           resources=hits,alternatives=options,reference_links=links,unverified_names=list(dict.fromkeys(unverified_names)),
-                           message='' if hits else ('The caption or upload did not identify a reviewed resource. Check any links below or add a screenshot showing the tool.' if links else recognition.FAIL)))
+        result=dict(estimated_api_usd=estimate,id=job,status='completed',source_platform=platform,analysis_method=method,source_url=source_url,notes=notes,
+                           resources=hits,alternatives=options,publisher_matches=publisher_matches,reference_links=links,unverified_names=list(dict.fromkeys(unverified_names)),
+                           message='' if hits else ('The caption or upload did not identify a reviewed resource. Check any links below or add a screenshot showing the tool.' if links else recognition.FAIL))
+        db.finish(job,result,shared_key if share else None,signature,associated_key if share else None)
+
     except InterruptedError:
         pass
     except Exception as exc:
@@ -133,7 +152,7 @@ def process(job,kind,platform,data,context,previous=None,method=None,source_url=
     finally:
         SLOTS.release()
 
-def submit(kind,body,context='',visitor='local',prior=None,instagram_username=None,source_url=None):
+def submit(kind,body,context='',visitor='local',prior=None,instagram_username=None,source_url=None,share=False):
     previous=None
     method=None
     reference=None
@@ -148,6 +167,32 @@ def submit(kind,body,context='',visitor='local',prior=None,instagram_username=No
         raise ValueError
     if not isinstance(context,str) or len(context)>3000:
         raise ValueError
+    # Only standalone inputs may enter the cross-visitor cache. Context and prior
+    # results can contain private information and must never be shared.
+    shared_key=None
+    associated_key=None
+    signature=None
+    if not context and not prior and source_url and kind in ('image','video') and not instagram_username:
+        # The link is an uploader-provided association, not verified video evidence.
+        associated_key=shared.request_key('url',source_url)
+        shared_key=shared.request_key(kind,body)
+        if kind=='image' and (share or shared.has_images()):
+            signature=shared.image_signature(body)
+    if not context and not prior and not source_url and not instagram_username:
+        shared_key=shared.request_key(kind,body)
+        if shared_key:
+            found=shared.find(shared_key)
+            if not found and kind=='image' and (share or shared.has_images()):
+                signature=shared.image_signature(body)
+                if signature:found=shared.find(shared_key,signature)
+            if not found and kind=='text':
+                found=shared.find_name(body)
+            if found:
+                platform,reference='upload',None
+                if kind=='url':
+                    platform,_,reference=providers.parse(body)
+                elif kind=='text':platform='text'
+                return shared.deliver(found,visitor,platform,reference)
     platform='upload'
     if source_url:
         if kind=='url' or not isinstance(source_url,str):
@@ -219,6 +264,10 @@ def submit(kind,body,context='',visitor='local',prior=None,instagram_username=No
         c.execute('BEGIN IMMEDIATE')
         row=c.execute("SELECT id,status FROM jobs WHERE source=? AND status IN ('queued','running','completed') AND expires>? ORDER BY created DESC LIMIT 1",(digest,now)).fetchone()
         if row:
+            if share and shared_key and row[1]=='completed':
+                shared.publish(c,row[0],shared_key,signature)
+                if associated_key:
+                    shared.publish(c,row[0],associated_key,basis='user_linked_upload')
             return 200,dict(job_id=row[0],status=row[1],cached=row[1]=='completed')
         job=secrets.token_hex(16)
         c.execute('INSERT OR IGNORE INTO sources VALUES(?,?,?)',(digest,platform,now))
@@ -227,7 +276,7 @@ def submit(kind,body,context='',visitor='local',prior=None,instagram_username=No
         if not SLOTS.acquire(False):
             c.rollback()
             return 503,{'message':'Queue full. Try again shortly.'}
-    POOL.submit(process,job,kind,platform,body,context,previous,method,reference)
+    POOL.submit(process,job,kind,platform,body,context,previous,method,reference,shared_key,signature,share,associated_key)
     return 202,dict(job_id=job,status='queued',cached=False)
 
 def lookup(kind,key,visitor='local'):
@@ -261,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
         self.send_header('X-Frame-Options','DENY')
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Content-Security-Policy',"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(raw)
 
@@ -337,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
             if kind in MIME:
                 from urllib.parse import unquote
                 result=submit(kind,data,unquote(self.headers.get('X-Context','')),self.user(),self.headers.get('X-Prior'),
-                              source_url=unquote(self.headers.get('X-Source-Url','')) or None)
+                              source_url=unquote(self.headers.get('X-Source-Url','')) or None,share=self.headers.get('X-Share-Result')=='1')
             else:
                 d=json.loads(data)
                 if self.path in ('/api/preferences','/api/interactions','/api/recommendations/feedback','/api/personalization/clear','/api/collections'):
@@ -347,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(*account.handle(self,self.path.split('/')[-1],d))
                     except Exception:
                         return self.reply(400,{'message':'Account request failed. Check setup or try a new code.'})
-                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],context=d.get('context',''),visitor=self.user(),prior=self.headers.get('X-Prior'),instagram_username=d.get('instagram_username') if kind=='url' else None,source_url=d.get('source_url') if kind=='text' else None)
+                result=routes.action(self.path,d,self.user(),self.headers.get('User-Agent','')) if kind=='feedback' else submit(kind,d[kind],context=d.get('context',''),visitor=self.user(),prior=self.headers.get('X-Prior'),instagram_username=d.get('instagram_username') if kind=='url' else None,source_url=d.get('source_url') if kind=='text' else None,share=self.headers.get('X-Share-Result')=='1')
             self.reply(*result)
         except (ValueError,KeyError,TypeError,RecursionError):
             self.reply(400,{'message':'Check the input. Use an HTTPS video link or a supported file.'})

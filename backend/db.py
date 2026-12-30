@@ -50,9 +50,9 @@ def connection():
 def setup():
     with connection() as c:
         version=c.execute('PRAGMA user_version').fetchone()[0]
-        if version>4:
+        if version>5:
             raise RuntimeError('Newer database version')
-        for n in range(version+1,5):
+        for n in range(version+1,6):
             c.executescript('BEGIN;'+Path(f'backend/{n:03}.sql').read_text()+'COMMIT;')
         c.execute("CREATE INDEX IF NOT EXISTS discovery_name_fold ON discovery_records(lower(name)) WHERE status='verified'")
         c.executemany('INSERT OR IGNORE INTO categories VALUES(?)',[(x,) for x in CATEGORIES])
@@ -80,6 +80,7 @@ def purge():
         c.execute('DELETE FROM discovery_review WHERE updated<?',(now-30*86400,))
         c.execute('DELETE FROM events WHERE at<?',(time.time()-62*86400,))
         c.execute('DELETE FROM jobs WHERE expires<?',(time.time(),))
+        c.execute('DELETE FROM shared_results WHERE expires<?',(now,))
         c.execute('DELETE FROM sources WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE source=digest)')
 
 def stage(job,label,status='running'):
@@ -87,7 +88,7 @@ def stage(job,label,status='running'):
         if not c.execute("UPDATE jobs SET stage=?,status=? WHERE id=? AND status IN ('running','queued')",(label,status,job)).rowcount:
             raise InterruptedError
 
-def finish(job,data):
+def finish(job,data,shared_key=None,signature=None,associated_key=None):
     with connection() as c:
         if not c.execute("UPDATE jobs SET stage='Preparing results' WHERE id=? AND status='running'",(job,)).rowcount:
             return
@@ -96,3 +97,14 @@ def finish(job,data):
             if item['id'] in CAT:
                 c.executemany('INSERT INTO evidence VALUES(?,?,?)',[(job,item['id'],s) for s in item['evidence']])
         c.execute("UPDATE jobs SET stage='Finished',status='completed' WHERE id=?",(job,))
+        if shared_key:
+            from . import shared
+            c.execute('SAVEPOINT shared_cache')
+            try:
+                shared.publish(c,job,shared_key,signature)
+                if associated_key:
+                    shared.publish(c,job,associated_key,basis='user_linked_upload')
+            except (ValueError,TypeError,KeyError,sqlite3.Error):
+                c.execute('ROLLBACK TO shared_cache')
+            finally:
+                c.execute('RELEASE shared_cache')

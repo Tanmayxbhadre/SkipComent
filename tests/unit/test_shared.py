@@ -1,0 +1,111 @@
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from backend import app, db, shared
+
+
+class SharedDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.old=db.FILE
+        db.FILE=Path(self.tmp.name)/'shared.sqlite'
+        self.addCleanup(setattr,db,'FILE',self.old)
+        db.setup()
+
+    def finish(self,job,visitor):
+        for _ in range(500):
+            code,result=app.lookup('results',job,visitor)
+            if code==200:return result
+            time.sleep(.01)
+        self.fail('Analysis did not finish')
+
+    def test_opt_in_reuses_across_visitors_and_name(self):
+        _,first=app.submit('text','figma.com',visitor='alice',share=True)
+        self.finish(first['job_id'],'alice')
+        _,second=app.submit('text','figma.com',visitor='bob')
+        self.assertTrue(second['shared_cache'])
+        self.assertNotEqual(first['job_id'],second['job_id'])
+        result=self.finish(second['job_id'],'bob')
+        self.assertEqual(result['resources'][0]['official_url'],'https://www.figma.com')
+        self.assertTrue(result['shared_cache'])
+        self.assertEqual(app.lookup('results',first['job_id'],'bob')[0],404)
+        _,named=app.submit('text','Figma',visitor='carol')
+        self.assertTrue(named['shared_cache'])
+        self.assertEqual(self.finish(named['job_id'],'carol')['resources'][0]['name'],'Figma')
+
+    def test_no_share_and_context_never_published(self):
+        _,first=app.submit('text','figma.com',visitor='alice')
+        self.finish(first['job_id'],'alice')
+        _,second=app.submit('text','figma.com',visitor='bob',share=True,context='private context')
+        self.finish(second['job_id'],'bob')
+        with db.connection() as c:
+            self.assertEqual(c.execute('SELECT count(*) FROM shared_results').fetchone()[0],0)
+
+    def test_canonical_url_and_private_evidence(self):
+        _,first=app.submit('text','figma.com',visitor='alice')
+        self.finish(first['job_id'],'alice')
+        key=shared.request_key('url','https://youtu.be/abcdefghijk?si=tracking')
+        with db.connection() as c:
+            self.assertTrue(shared.publish(c,first['job_id'],key))
+            row=c.execute('SELECT payload FROM shared_results').fetchone()[0]
+            self.assertNotIn('figma.com ·',row)
+            self.assertNotIn('description · domain',row)
+        _,second=app.submit('url','https://www.youtube.com/shorts/abcdefghijk',visitor='bob')
+        self.assertTrue(second['shared_cache'])
+        result=self.finish(second['job_id'],'bob')
+        self.assertEqual(result['source_url'],'https://www.youtube.com/watch?v=abcdefghijk')
+
+    def test_visual_requires_ocr_and_close_image(self):
+        sig=('a'*64,'0'*64,'01'*48)
+        self.assertTrue(shared.similar(sig,sig))
+        self.assertFalse(shared.similar(sig,('b'*64,sig[1],sig[2])))
+        self.assertFalse(shared.similar(sig,(sig[0],'f'*64,sig[2])))
+        self.assertFalse(shared.similar(sig,(sig[0],sig[1],'1f'*48)))
+        _,first=app.submit('text','figma.com',visitor='alice')
+        self.finish(first['job_id'],'alice')
+        key=shared.request_key('image',b'\x89PNG\r\n\x1a\nfirst')
+        with db.connection() as c:self.assertTrue(shared.publish(c,first['job_id'],key,sig))
+        with patch.object(shared,'image_signature',return_value=sig):
+            _,second=app.submit('image',b'\x89PNG\r\n\x1a\nsecond',visitor='bob')
+        self.assertTrue(second['shared_cache'])
+
+    def test_expired_entries_are_not_served(self):
+        _,first=app.submit('text','figma.com',visitor='alice',share=True)
+        self.finish(first['job_id'],'alice')
+        with db.connection() as c:c.execute('UPDATE shared_results SET expires=0')
+        self.assertIsNone(shared.find(shared.request_key('text','figma.com')))
+        self.assertIsNone(shared.find_name('Figma'))
+        db.purge()
+        with db.connection() as c:self.assertEqual(c.execute('SELECT count(*) FROM shared_results').fetchone()[0],0)
+
+    def test_linked_upload_is_labelled_and_reusable(self):
+        from backend import gemini
+        with patch.dict('os.environ',{'GEMINI_API_KEY':'test','BRAVE_KEY':''}), \
+             patch.object(gemini,'analyse',return_value=[{'name':'Figma','evidence':'Private caption'}]), \
+             patch.object(shared,'image_signature',return_value=None):
+            _,first=app.submit('image',b'\x89PNG\r\n\x1a\nexample',visitor='alice',
+                               source_url='https://www.instagram.com/reel/ABC1234/',share=True)
+            self.finish(first['job_id'],'alice')
+            _,second=app.submit('url','https://instagram.com/reel/ABC1234/',visitor='bob')
+            self.assertTrue(second['shared_cache'])
+            result=self.finish(second['job_id'],'bob')
+            self.assertEqual(result['shared_basis'],'user_linked_upload')
+            self.assertNotIn('Private caption',json.dumps(result))
+            self.assertEqual(result['resources'][0]['name'],'Figma')
+
+    def test_publisher_match_is_preserved_without_private_evidence(self):
+        _,first=app.submit('text','hello',visitor='alice')
+        self.finish(first['job_id'],'alice')
+        with db.connection() as c:
+            payload=json.loads(c.execute('SELECT payload FROM results WHERE id=?',(first['job_id'],)).fetchone()[0])
+            payload['publisher_matches']=[dict(name='Example',official_url='https://example.com/?token=private',
+                verification='Website name and page title match',logo_data=None)]
+            c.execute('UPDATE results SET payload=? WHERE id=?',(json.dumps(payload),first['job_id']))
+            self.assertTrue(shared.publish(c,first['job_id'],shared.request_key('text','example input')))
+        found=shared.find(shared.request_key('text','example input'))
+        self.assertEqual(found['publisher_matches'][0]['official_url'],'https://example.com/')
+        self.assertNotIn('private',json.dumps(found))
