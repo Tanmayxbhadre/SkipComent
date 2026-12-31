@@ -34,3 +34,7 @@ class YouTubeMetadataTests(unittest.TestCase):
         for title, channel in ((None, 'Creator'), ('Demo', []), (123, 'Creator')):
             with self.subTest(title=title, channel=channel):
                 self.assertEqual(self.metadata(self.video_id, title, channel), {'status': 'unavailable'})
+
+    def test_display_limits(self):
+        result = self.metadata(self.video_id, '演' * 301, 'é' * 201)
+        self.assertEqual(result, {'status': 'available', 'title': '演' * 300, 'channel': 'é' * 200})
