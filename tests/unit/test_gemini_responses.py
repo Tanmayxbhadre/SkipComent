@@ -39,3 +39,10 @@ class GeminiResponseTests(unittest.TestCase):
             {'name': 'Example', 'evidence': 'title', 'website_hint': ['untrusted']},
         ]}))
         self.assertEqual(self.analyse(), [{'name': 'Example', 'evidence': 'title'}])
+
+    def test_limit_resource_fields(self):
+        row = {'name': 'n' * 101, 'evidence': 'e' * 301, 'website_hint': 'h' * 2049}
+        self.reply(json.dumps({'resources': [row] * 9}))
+        self.assertEqual(self.analyse(), [
+            {'name': 'n' * 100, 'evidence': 'e' * 300, 'website_hint': 'h' * 2048}
+        ] * 8)
