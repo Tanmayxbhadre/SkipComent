@@ -33,3 +33,9 @@ class InstagramResponseTests(unittest.TestCase):
         self.post.update(media_type='VIDEO', media_url='https://video.example/movie.mp4')
         self.assertEqual(self.lookup({'data': [self.post]}),
                          {'status': 'available', 'caption': 'Editor shown'})
+
+    def test_video_without_caption(self):
+        url = 'https://video.cdninstagram.com/clip.mp4?token=test'
+        self.post.update(media_type='VIDEO', media_url=url, caption=None)
+        self.assertEqual(self.lookup({'data': [self.post]}),
+                         {'status': 'available', 'caption': '', 'video_url': url})
