@@ -181,3 +181,17 @@ class SharedDiscoveryTests(unittest.TestCase):
             with self.subTest(score=score, kind=kind):
                 candidate = dict(record, confidence_score=score, match_type=kind)
                 self.assertEqual(len(shared.safe_resources({'resources': [candidate]})), expected)
+
+    def test_ambiguous_publisher_name_has_no_single_answer(self):
+        for suffix in ('com', 'org'):
+            _, start = app.submit('text', 'Example input '+suffix, visitor='alice')
+            self.finish(start['job_id'], 'alice')
+            match = dict(name='Example', official_url='https://example.'+suffix+'/',
+                         verification='Website name and page title match')
+            with db.connection() as conn:
+                conn.execute('UPDATE results SET payload=? WHERE id=?',
+                             (json.dumps({'publisher_matches': [match]}), start['job_id']))
+                self.assertTrue(shared.publish(conn, start['job_id'], shared.request_key('text', suffix)))
+            if suffix == 'com':
+                self.assertIsNotNone(shared.find_name('EXAMPLE'))
+        self.assertIsNone(shared.find_name('Example'))
