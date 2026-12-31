@@ -1,0 +1,30 @@
+import json
+import os
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+from backend import providers
+
+
+class InstagramResponseTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, INSTAGRAM_UNIFIED_USER_ID='123',
+                                     INSTAGRAM_UNIFIED_ACCESS_TOKEN='test-only'))
+        self.connect = self.enterContext(patch.object(providers, '_meta_connection'))
+        self.conn = self.connect.return_value
+        self.response = self.conn.getresponse.return_value
+        self.response.status = 200
+        self.post = {'permalink': 'https://www.instagram.com/p/AbC_123/?img_index=1',
+                     'caption': 'Editor shown'}
+
+    def lookup(self, *pages):
+        self.response.read.side_effect = [json.dumps(page).encode() for page in pages]
+        return providers.instagram_caption('AbC_123')
+
+    def test_skip_unrelated_entries(self):
+        rows = [None, {'permalink': 5},
+                {'permalink': 'https://instagram.com/reel/abc_123/', 'caption': 'Wrong post'},
+                {'permalink': 'https://other.example/p/AbC_123/', 'caption': 'Wrong site'},
+                self.post]
+        self.assertEqual(self.lookup({'data': rows}), {'status': 'available', 'caption': 'Editor shown'})
