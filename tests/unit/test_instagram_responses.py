@@ -62,3 +62,9 @@ class InstagramResponseTests(unittest.TestCase):
         self.assertEqual(self.lookup(page, page), {'status': 'not_found'})
         self.assertEqual(self.connect.call_count, 2)
         self.assertEqual(self.conn.close.call_count, 2)
+
+    def test_pagination_budget(self):
+        pages = [{'data': [], 'paging': {'next': 'next', 'cursors': {'after': str(i)}}}
+                 for i in range(3)]
+        self.assertEqual(self.lookup(*pages, {'data': [self.post]}), {'status': 'not_found'})
+        self.assertEqual(self.connect.call_count, 3)
