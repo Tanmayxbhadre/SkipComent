@@ -163,3 +163,13 @@ class SharedDiscoveryTests(unittest.TestCase):
         self.assertIsNone(shared.find(shared.request_key('text', text)))
         with db.connection() as conn:
             self.assertEqual(conn.execute('SELECT count(*) FROM shared_names').fetchone()[0], 0)
+
+    def test_changed_publisher_url_invalidates_both_indexes(self):
+        _, start = app.submit('text', 'figma.com', visitor='alice', share=True)
+        self.finish(start['job_id'], 'alice')
+        key = shared.request_key('text', 'figma.com')
+        self.assertIsNotNone(shared.find(key))
+        self.assertIsNotNone(shared.find_name('Figma'))
+        with patch.dict(db.CAT['figma.com'], {'official_url': 'https://new.example.com'}):
+            self.assertIsNone(shared.find(key))
+            self.assertIsNone(shared.find_name('Figma'))
