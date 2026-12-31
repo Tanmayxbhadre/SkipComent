@@ -173,3 +173,11 @@ class SharedDiscoveryTests(unittest.TestCase):
         with patch.dict(db.CAT['figma.com'], {'official_url': 'https://new.example.com'}):
             self.assertIsNone(shared.find(key))
             self.assertIsNone(shared.find_name('Figma'))
+
+    def test_only_identified_results_at_threshold_can_be_shared(self):
+        record = dict(db.public(db.CAT['figma.com']), confidence_score=70, match_type='identified')
+        for score, kind, expected in ((69, 'identified', 0), (70, 'identified', 1),
+                                      (100, 'possible', 0)):
+            with self.subTest(score=score, kind=kind):
+                candidate = dict(record, confidence_score=score, match_type=kind)
+                self.assertEqual(len(shared.safe_resources({'resources': [candidate]})), expected)
