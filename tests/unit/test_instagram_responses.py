@@ -39,3 +39,9 @@ class InstagramResponseTests(unittest.TestCase):
         self.post.update(media_type='VIDEO', media_url=url, caption=None)
         self.assertEqual(self.lookup({'data': [self.post]}),
                          {'status': 'available', 'caption': '', 'video_url': url})
+
+    def test_no_usable_caption(self):
+        for caption in (' \n ', None, ['invalid']):
+            with self.subTest(caption=caption):
+                self.post['caption'] = caption
+                self.assertEqual(self.lookup({'data': [self.post]}), {'status': 'no_caption'})
