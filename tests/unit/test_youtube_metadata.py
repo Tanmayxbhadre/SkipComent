@@ -29,3 +29,8 @@ class YouTubeMetadataTests(unittest.TestCase):
         self.assertEqual(self.metadata(self.video_id.lower(), 'Editor demo', 'Creator'),
                          {'status': 'unavailable'})
         self.connect.return_value.close.assert_called_once()
+
+    def test_invalid_display_fields(self):
+        for title, channel in ((None, 'Creator'), ('Demo', []), (123, 'Creator')):
+            with self.subTest(title=title, channel=channel):
+                self.assertEqual(self.metadata(self.video_id, title, channel), {'status': 'unavailable'})
