@@ -28,3 +28,8 @@ class InstagramResponseTests(unittest.TestCase):
                 {'permalink': 'https://other.example/p/AbC_123/', 'caption': 'Wrong site'},
                 self.post]
         self.assertEqual(self.lookup({'data': rows}), {'status': 'available', 'caption': 'Editor shown'})
+
+    def test_caption_only_for_bad_video_origin(self):
+        self.post.update(media_type='VIDEO', media_url='https://video.example/movie.mp4')
+        self.assertEqual(self.lookup({'data': [self.post]}),
+                         {'status': 'available', 'caption': 'Editor shown'})
