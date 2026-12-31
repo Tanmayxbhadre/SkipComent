@@ -45,3 +45,14 @@ class InstagramResponseTests(unittest.TestCase):
             with self.subTest(caption=caption):
                 self.post['caption'] = caption
                 self.assertEqual(self.lookup({'data': [self.post]}), {'status': 'no_caption'})
+
+    def test_cursor_only_pagination(self):
+        cursor = 'a+b&c=1'
+        page = {'data': [], 'paging': {'next': 'https://other.example/', 'cursors': {'after': cursor}}}
+        self.assertEqual(self.lookup(page, {'data': [self.post]})['status'], 'available')
+        self.assertEqual([call.args[0] for call in self.connect.call_args_list],
+                         ['graph.facebook.com', 'graph.facebook.com'])
+        target = urlsplit(self.conn.request.call_args.args[1])
+        self.assertFalse(target.netloc)
+        self.assertEqual(target.path, '/v27.0/123/media')
+        self.assertEqual(parse_qs(target.query)['after'], [cursor])
