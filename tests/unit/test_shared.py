@@ -109,3 +109,13 @@ class SharedDiscoveryTests(unittest.TestCase):
         found=shared.find(shared.request_key('text','example input'))
         self.assertEqual(found['publisher_matches'][0]['official_url'],'https://example.com/')
         self.assertNotIn('private',json.dumps(found))
+
+    def test_instagram_cache_keys_preserve_post_identity(self):
+        reel = shared.request_key('url', 'https://instagram.com/reel/AbC_123/')
+        for url in ('https://www.instagram.com/reels/AbC_123/?igsh=token',
+                    'https://m.instagram.com/reel/AbC_123?utm_source=copy#fragment'):
+            with self.subTest(url=url):
+                self.assertEqual(shared.request_key('url', url), reel)
+        for path in ('p/AbC_123', 'reel/abc_123', 'reel/AbC_124'):
+            with self.subTest(path=path):
+                self.assertNotEqual(shared.request_key('url', 'https://instagram.com/'+path), reel)
