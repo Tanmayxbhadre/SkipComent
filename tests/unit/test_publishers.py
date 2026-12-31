@@ -90,3 +90,15 @@ class PublisherTests(unittest.TestCase):
             self.assertEqual(result['publisher_matches'],[match])
             self.assertEqual(result['unverified_names'],[])
             self.assertEqual(resolve.call_args.args[2]['UnlistedExample'],'https://unlistedexample.me/')
+
+    def test_icon_fallback_uses_final_homepage_origin(self):
+        html = b'<title>Example</title><link rel="icon" href="logo.png">'
+        page = ('https://www.example.com/en/', 'text/html', html)
+        with patch.object(publishers, 'fetch', return_value=page), \
+             patch.object(publishers, 'logo_data', side_effect=[None, 'icon']) as logo:
+            matches, missing = publishers.resolve(['Example'], hints={'Example': 'https://example.com/'})
+        self.assertFalse(missing)
+        self.assertEqual(matches[0]['logo_data'], 'icon')
+        self.assertEqual([c.args for c in logo.call_args_list],
+                         [('https://www.example.com/en/logo.png', 'example.com'),
+                          ('https://www.example.com/favicon.ico', 'example.com')])
