@@ -32,3 +32,10 @@ class GeminiResponseTests(unittest.TestCase):
         ]}
         self.reply('{"resources":[]}', steps=[thought])
         self.assertEqual(self.analyse(), [])
+
+    def test_skip_bad_rows(self):
+        self.reply(json.dumps({'resources': [
+            None, 3, {}, {'name': '   '}, {'name': ['invalid']},
+            {'name': 'Example', 'evidence': 'title', 'website_hint': ['untrusted']},
+        ]}))
+        self.assertEqual(self.analyse(), [{'name': 'Example', 'evidence': 'title'}])
