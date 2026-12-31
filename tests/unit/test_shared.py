@@ -195,3 +195,12 @@ class SharedDiscoveryTests(unittest.TestCase):
             if suffix == 'com':
                 self.assertIsNotNone(shared.find_name('EXAMPLE'))
         self.assertIsNone(shared.find_name('Example'))
+
+    def test_near_duplicate_signature_boundaries(self):
+        original = ('same text', '0'*64, '00'*48)
+        def close(bits, colors):
+            return shared.similar(original, (original[0], bits.zfill(64), colors.ljust(96, '0')))
+        self.assertTrue(close('3', '02'*12))
+        self.assertFalse(close('7', '00'))
+        self.assertFalse(close('0', '03'))
+        self.assertFalse(close('0', '02'*12+'01'))
