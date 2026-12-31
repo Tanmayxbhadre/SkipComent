@@ -64,3 +64,13 @@ class GeminiResponseTests(unittest.TestCase):
     def test_ungrounded_publisher(self):
         self.reply('{"Example":"https://example.org/"}')
         self.assertEqual(gemini.publisher_search(['Example']), {})
+
+    def test_grounded_publisher_scope(self):
+        names = ['Alpha', 'Beta', 'Gamma', 'UnsentProduct']
+        self.reply(json.dumps({'Alpha': 'https://alpha.example/', 'Beta': None,
+                               'UnsentProduct': 'https://other.example/', 'Extra': 'invented'}),
+                   steps=[{'type': 'google_search_result'}])
+        self.assertEqual(gemini.publisher_search(names), {'Alpha': 'https://alpha.example/'})
+        request = json.loads(self.open.call_args.args[0].data)
+        self.assertNotIn(names[-1], request['input'])
+        self.assertFalse(request['store'])
