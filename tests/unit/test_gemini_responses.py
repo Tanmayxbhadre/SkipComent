@@ -25,3 +25,10 @@ class GeminiResponseTests(unittest.TestCase):
         self.assertEqual(self.analyse(), [
             {'name': 'Figma', 'evidence': 'editor', 'website_hint': 'figma.com'}
         ])
+
+    def test_ignore_intermediate_steps(self):
+        thought = {'type': 'thought', 'content': [
+            {'type': 'text', 'text': '{"resources":[{"name":"Distractor"}]}'}
+        ]}
+        self.reply('{"resources":[]}', steps=[thought])
+        self.assertEqual(self.analyse(), [])
