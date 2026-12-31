@@ -154,3 +154,12 @@ class SharedDiscoveryTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in result['resources']], ['gamma.app'])
         original = shared.find(shared.request_key('url', url))
         self.assertEqual([r['id'] for r in original['resources']], ['figma.com'])
+
+    def test_unresolved_input_is_not_published(self):
+        text = 'An unnamed resource in this video'
+        _, start = app.submit('text', text, visitor='alice', share=True)
+        result = self.finish(start['job_id'], 'alice')
+        self.assertFalse(result['resources'])
+        self.assertIsNone(shared.find(shared.request_key('text', text)))
+        with db.connection() as conn:
+            self.assertEqual(conn.execute('SELECT count(*) FROM shared_names').fetchone()[0], 0)
