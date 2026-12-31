@@ -56,3 +56,9 @@ class InstagramResponseTests(unittest.TestCase):
         self.assertFalse(target.netloc)
         self.assertEqual(target.path, '/v27.0/123/media')
         self.assertEqual(parse_qs(target.query)['after'], [cursor])
+
+    def test_repeated_cursor(self):
+        page = {'data': [], 'paging': {'next': 'next', 'cursors': {'after': 'same'}}}
+        self.assertEqual(self.lookup(page, page), {'status': 'not_found'})
+        self.assertEqual(self.connect.call_count, 2)
+        self.assertEqual(self.conn.close.call_count, 2)
