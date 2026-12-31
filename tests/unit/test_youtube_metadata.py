@@ -24,3 +24,8 @@ class YouTubeMetadataTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 providers.source_metadata('youtube', value)
         self.connect.assert_not_called()
+
+    def test_mismatched_video(self):
+        self.assertEqual(self.metadata(self.video_id.lower(), 'Editor demo', 'Creator'),
+                         {'status': 'unavailable'})
+        self.connect.return_value.close.assert_called_once()
