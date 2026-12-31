@@ -60,3 +60,7 @@ class GeminiResponseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '^Gemini analysis unavailable$') as caught:
             self.analyse()
         self.assertTrue(caught.exception.__suppress_context__)
+
+    def test_ungrounded_publisher(self):
+        self.reply('{"Example":"https://example.org/"}')
+        self.assertEqual(gemini.publisher_search(['Example']), {})
