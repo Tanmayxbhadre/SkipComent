@@ -142,3 +142,15 @@ class SharedDiscoveryTests(unittest.TestCase):
         self.assertEqual(result['source_url'], 'https://instagram.com/reel/AbC1234')
         self.assertEqual(result['estimated_api_usd'], 0)
         self.assertEqual(result['resources'][0]['id'], 'figma.com')
+
+    def test_custom_caption_bypasses_and_preserves_shared_answer(self):
+        url = 'https://instagram.com/reel/AbC1234/'
+        with patch('backend.providers.instagram_caption',
+                   return_value={'status': 'available', 'caption': 'Try figma.com'}):
+            _, first = app.submit('url', url, visitor='alice', share=True)
+            self.finish(first['job_id'], 'alice')
+        _, second = app.submit('url', url, visitor='bob', context='Try gamma.app', share=True)
+        result = self.finish(second['job_id'], 'bob')
+        self.assertEqual([r['id'] for r in result['resources']], ['gamma.app'])
+        original = shared.find(shared.request_key('url', url))
+        self.assertEqual([r['id'] for r in original['resources']], ['figma.com'])
