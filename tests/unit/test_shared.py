@@ -128,3 +128,17 @@ class SharedDiscoveryTests(unittest.TestCase):
             self.assertIsNone(shared.request_key('url', 'https://cdninstagram.com/demo.mp4'))
         with patch.dict('os.environ', {'MEDIA_HOSTS': ''}):
             self.assertIsNone(shared.request_key('url', url))
+
+    def test_reel_cache_hit_skips_caption_provider(self):
+        url = 'https://www.instagram.com/reel/AbC1234/'
+        with patch('backend.providers.instagram_caption',
+                   return_value={'status': 'available', 'caption': 'Try figma.com'}) as caption:
+            _, first = app.submit('url', url, visitor='alice', share=True)
+            self.finish(first['job_id'], 'alice')
+            _, second = app.submit('url', url+'?igsh=private', visitor='bob')
+            self.assertTrue(second['shared_cache'])
+            result = self.finish(second['job_id'], 'bob')
+            caption.assert_called_once_with('AbC1234')
+        self.assertEqual(result['source_url'], 'https://instagram.com/reel/AbC1234')
+        self.assertEqual(result['estimated_api_usd'], 0)
+        self.assertEqual(result['resources'][0]['id'], 'figma.com')
