@@ -119,3 +119,12 @@ class SharedDiscoveryTests(unittest.TestCase):
         for path in ('p/AbC_123', 'reel/abc_123', 'reel/AbC_124'):
             with self.subTest(path=path):
                 self.assertNotEqual(shared.request_key('url', 'https://instagram.com/'+path), reel)
+
+    def test_direct_media_cache_keys_require_approved_hosts(self):
+        url = 'https://media.example.com/demo.mp4'
+        with patch.dict('os.environ', {'MEDIA_HOSTS': 'media.example.com,cdninstagram.com'}):
+            self.assertIsNotNone(shared.request_key('url', url))
+            self.assertIsNone(shared.request_key('url', 'https://other.example.com/demo.mp4'))
+            self.assertIsNone(shared.request_key('url', 'https://cdninstagram.com/demo.mp4'))
+        with patch.dict('os.environ', {'MEDIA_HOSTS': ''}):
+            self.assertIsNone(shared.request_key('url', url))
