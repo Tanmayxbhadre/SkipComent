@@ -46,3 +46,11 @@ class GeminiResponseTests(unittest.TestCase):
         self.assertEqual(self.analyse(), [
             {'name': 'n' * 100, 'evidence': 'e' * 300, 'website_hint': 'h' * 2048}
         ] * 8)
+
+    def test_oversized_response(self):
+        self.reply('{"resources":[]}')
+        limit = 1024 * 1024
+        self.read.return_value = self.read.return_value.ljust(limit + 1)
+        with self.assertRaisesRegex(ValueError, '^Gemini analysis unavailable$'):
+            self.analyse()
+        self.read.assert_called_once_with(limit + 1)
