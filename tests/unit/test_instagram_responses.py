@@ -68,3 +68,8 @@ class InstagramResponseTests(unittest.TestCase):
                  for i in range(3)]
         self.assertEqual(self.lookup(*pages, {'data': [self.post]}), {'status': 'not_found'})
         self.assertEqual(self.connect.call_count, 3)
+
+    def test_invalid_media_list(self):
+        for data in (None, self.post, 'unexpected'):
+            with self.subTest(data=data):
+                self.assertEqual(self.lookup({'data': data}), {'status': 'unavailable'})
