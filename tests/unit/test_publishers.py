@@ -102,3 +102,14 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual([c.args for c in logo.call_args_list],
                          [('https://www.example.com/en/logo.png', 'example.com'),
                           ('https://www.example.com/favicon.ico', 'example.com')])
+
+    def test_duplicate_candidates_share_one_homepage_fetch(self):
+        page = ('https://example.com/', 'text/html', b'<title>Different product</title>')
+        with patch.object(publishers, 'fetch', return_value=page) as fetch, \
+             patch.object(publishers, 'search', return_value=['https://example.com/search']):
+            matches, missing = publishers.resolve(
+                ['Example'], links=[{'url': 'https://example.com/docs'}],
+                hints={'Example': 'https://example.com/?ref=demo'})
+        self.assertEqual(matches, [])
+        self.assertEqual(missing, ['Example'])
+        fetch.assert_called_once_with('https://example.com/', publishers.MAX_PAGE, 'example.com')
