@@ -54,3 +54,9 @@ class GeminiResponseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '^Gemini analysis unavailable$'):
             self.analyse()
         self.read.assert_called_once_with(limit + 1)
+
+    def test_transport_error_redaction(self):
+        self.open.side_effect = TimeoutError('private request details')
+        with self.assertRaisesRegex(ValueError, '^Gemini analysis unavailable$') as caught:
+            self.analyse()
+        self.assertTrue(caught.exception.__suppress_context__)
